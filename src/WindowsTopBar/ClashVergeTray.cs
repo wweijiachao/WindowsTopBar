@@ -12,6 +12,7 @@ internal static class ClashVergeTray
 {
     private const string TrayWindowClass = "tray_icon_app";
     private const uint QueryLimitedInformation = 0x1000;
+    private const uint WmClose = 0x0010;
 
     public static (bool Running, bool TunEnabled) ReadStatus() => FindRunningExecutable() is null
         ? default
@@ -83,9 +84,9 @@ internal static class ClashVergeTray
         text.StartsWith("Clash Verge ", StringComparison.OrdinalIgnoreCase) &&
         text.Count(character => character == '\n') >= 3;
 
-    public static string? RunCommand(string command, CancellationToken cancellationToken)
+    public static string? RunCommand(string command, CancellationToken cancellationToken, nint foreground = 0)
     {
-        var executable = FindRunningExecutable();
+        var executable = FindRunningExecutable(out var processId);
         if (cancellationToken.IsCancellationRequested)
         {
             return null;
@@ -95,10 +96,18 @@ internal static class ClashVergeTray
             return "Clash Verge 未运行。";
         }
 
-        if (command == "dashboard")
+        if (command is "dashboard" or "toggle_dashboard")
         {
+            if (command == "toggle_dashboard" && IsForegroundMainWindow(foreground, processId))
+            {
+                // Let Clash Verge handle its normal close-to-tray behavior.
+                return cancellationToken.IsCancellationRequested || PostMessageW(foreground, WmClose, 0, 0)
+                    ? null : "无法关闭 Clash Verge 主面板，请通过面板右上角的关闭按钮操作。";
+            }
+
             try
             {
+                if (cancellationToken.IsCancellationRequested) return null;
                 // Starting the executable again asks its existing instance to show the dashboard.
                 ShortcutDirectory.Launch(executable);
                 return null;
@@ -127,6 +136,28 @@ internal static class ClashVergeTray
             ? null : "无法发送 Clash Verge 快捷键，请检查按键配置后重试。";
     }
 
+    private static bool IsForegroundMainWindow(nint foreground, uint processId)
+    {
+        if (foreground == 0 || !IsWindowVisible(foreground) || IsIconic(foreground) ||
+            GetWindowThreadProcessId(foreground, out var foregroundProcessId) == 0 || foregroundProcessId != processId)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var process = Process.GetProcessById((int)processId);
+            return ShouldCloseDashboard(foreground, process.MainWindowHandle, foregroundProcessId, processId);
+        }
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException or Win32Exception)
+        {
+            return false;
+        }
+    }
+
+    internal static bool ShouldCloseDashboard(nint foreground, nint mainWindow, uint foregroundProcessId, uint clashProcessId) =>
+        foreground != 0 && foreground == mainWindow && clashProcessId != 0 && foregroundProcessId == clashProcessId;
+
     private static FileVersionInfo? ReadVersion(string executable)
     {
         try
@@ -139,17 +170,20 @@ internal static class ClashVergeTray
         }
     }
 
-    private static string? FindRunningExecutable()
+    private static string? FindRunningExecutable() => FindRunningExecutable(out _);
+
+    private static string? FindRunningExecutable(out uint processId)
     {
+        processId = 0;
         for (var window = FindWindowExW(0, 0, TrayWindowClass, null);
             window != 0; window = FindWindowExW(0, window, TrayWindowClass, null))
         {
-            if (GetWindowThreadProcessId(window, out var processId) == 0)
+            if (GetWindowThreadProcessId(window, out var candidateProcessId) == 0)
             {
                 continue;
             }
 
-            using var process = OpenProcess(QueryLimitedInformation, false, processId);
+            using var process = OpenProcess(QueryLimitedInformation, false, candidateProcessId);
             if (process.IsInvalid)
             {
                 continue;
@@ -167,6 +201,7 @@ internal static class ClashVergeTray
             if (fileName.Equals("clash-verge.exe", StringComparison.OrdinalIgnoreCase) ||
                 fileName.Equals("Clash Verge.exe", StringComparison.OrdinalIgnoreCase))
             {
+                processId = candidateProcessId;
                 return executable;
             }
         }
@@ -179,6 +214,15 @@ internal static class ClashVergeTray
 
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern uint GetWindowThreadProcessId(nint window, out uint processId);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern bool IsWindowVisible(nint window);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern bool IsIconic(nint window);
+
+    [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
+    private static extern bool PostMessageW(nint window, uint message, nuint wParam, nint lParam);
 
     [DllImport("kernel32.dll", ExactSpelling = true)]
     private static extern SafeProcessHandle OpenProcess(uint access, bool inherit, uint processId);

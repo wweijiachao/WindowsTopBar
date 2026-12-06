@@ -60,7 +60,7 @@ artifacts/releases/v1.0.1/
 - **电池剩余时间**。使用电池供电且系统提供有效估算时，电池悬停提示显示「电池 65% · 预计剩余 3 小时 20 分钟」。不足一分钟显示「不足 1 分钟」，不显示秒数；接通电源、充电、电源状态不明或估算不可用时省略剩余时间。直接使用 Windows 估算并沿用 2 秒状态刷新，不自行预测或倒计时，数值可能随负载变化。
 - **音频输出**。音量图标悬停显示系统默认多媒体输出设备名称和音量，例如「耳机 (HONOR Earbuds 4)：31%」，静音时显示「设备名称：已静音」。名称沿用 Windows 提供的显示名，设备切换后随现有 2 秒后台刷新更新；名称读取失败时仅显示百分比或「已静音」，不加「音量」前缀。应用单独指定的输出设备不在此处反映。
 - **QQ 和微信**。客户端运行时显示对应图标。点击可唤回窗口，主窗口已在前台时再次点击会调用客户端自己的关闭行为。从托盘唤起使用配置中的快捷键。收到 Windows 任务栏闪动信号后，顶栏图标持续闪动，直到对应客户端的普通窗口切到前台。通过任务栏、快捷键、Alt+Tab 或顶栏唤起均可停止闪动。
-- **Clash Verge**。客户端运行时显示随顶栏主题变色的猫头图标。右下角的圆点表示已保存的 TUN 开关为开启，状态每 2 秒刷新。悬停可查看版本、系统代理、TUN 和当前订阅。左键单击立即打开仪表板，无单独的双击动作。右键可选择「仪表板」或「TUN」，TUN 前的对钩表示已保存的开关为开启，沿用每 2 秒的状态刷新。
+- **Clash Verge**。客户端运行时显示随顶栏主题变色的猫头图标。右下角的圆点表示已保存的 TUN 开关为开启，状态每 2 秒刷新。悬停可查看版本、系统代理、TUN 和当前订阅。左键单击唤出主面板，主面板已在前台时再次单击，会调用客户端自身的关闭行为，将面板关闭到托盘；无单独的双击动作。右键可选择「仪表板」或「TUN」，其中「仪表板」始终用于打开面板，TUN 前的对钩表示已保存的开关为开启，沿用每 2 秒的状态刷新。
 - **中央入口与连续使用提醒**。圆圈固定在主屏幕水平中点。开启提醒后，亮屏且已解锁的时间都计入本轮，包括阅读等无需操作键鼠的时段。默认到 60 分钟显示半实心圆，90 分钟起显示琥珀色实心圆。悬停可查看本轮用时，左键菜单可选「开始休息」。休息中显示暂停标记，5 秒防误触缓冲结束后的键鼠活动开启新一轮。锁屏、熄屏或睡眠会中断计时。关闭提醒时，中央入口显示空心圆，悬停显示「WindowsTopBar」，点击可查看关闭状态。 [中央入口设计](docs/design/central-hub.md)
 
 屏幕较窄或缩放较高时，放不下的 QQ、微信或 Clash Verge 图标及其提醒会暂时隐藏，为中央入口和常驻系统区留出空间。
@@ -147,6 +147,7 @@ Pinned/
 
 ```powershell
 $dll = (Resolve-Path "artifacts/$(git branch --show-current)/bin/WindowsTopBar/release/WindowsTopBar.dll").Path
+dotnet run --artifacts-path artifacts/verification/ClashDashboardChecks --file tests/ClashDashboardChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/MenuDismissalChecks --file tests/MenuDismissalChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/ShortcutSelectionChecks --file tests/ShortcutSelectionChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/ShortcutIconChecks --file tests/ShortcutIconChecks.cs -- $dll
@@ -156,6 +157,8 @@ dotnet run --artifacts-path artifacts/verification/AudioInteropChecks --file tes
 
 dotnet run --artifacts-path artifacts/verification/BatteryRemainingTimeChecks --file tests/BatteryRemainingTimeChecks.cs -- $dll
 ```
+
+`ClashDashboardChecks` 使用模拟窗口句柄及进程 ID，检查仅对前台 Clash 主面板请求关闭，以及其他应用、弹窗、子窗口和窗口缺失的判断，不创建窗口、不调用原生接口或操作桌面。
 
 `MenuDismissalChecks` 使用模拟窗口句柄和事件时间，检查菜单打开前的延迟事件、菜单重新打开、实际前台不匹配、正常切换应用和系统运行时刻回绕，不创建窗口、不调用原生接口或操作桌面。
 

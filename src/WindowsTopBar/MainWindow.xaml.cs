@@ -71,6 +71,7 @@ public partial class MainWindow : Window
     private bool _openingMessenger;
     private Task<string?>? _clashVergeToolTipRead;
     private bool _clashVergeTunEnabled;
+    private bool _openingClashVergeDashboard;
     private ContextMenu? _shortcutsMenu;
     private readonly Dictionary<ContextMenu, uint> _menuOpenedAt = new();
     private nint _shortcutMenuForeground;
@@ -650,8 +651,22 @@ public partial class MainWindow : Window
         ClashVergeTunItem.IsChecked = _clashVergeTunEnabled;
     }
 
-    private async void ClashVerge_Click(object sender, RoutedEventArgs e) =>
-        await RunClashVergeCommand("dashboard");
+    private async void ClashVerge_Click(object sender, RoutedEventArgs e)
+    {
+        if (_openingClashVergeDashboard || _closing) return;
+
+        // Capture the application foreground before the asynchronous process/window query.
+        var foreground = _messengers.InteractionForegroundWindow;
+        _openingClashVergeDashboard = true;
+        try
+        {
+            await RunClashVergeCommand("toggle_dashboard", foreground);
+        }
+        finally
+        {
+            _openingClashVergeDashboard = false;
+        }
+    }
 
     private async void ClashVergeToolTip_Opened(object sender, RoutedEventArgs e)
     {
@@ -684,7 +699,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task RunClashVergeCommand(string command)
+    private async Task RunClashVergeCommand(string command, nint foreground = 0)
     {
         if (_closing)
         {
@@ -692,7 +707,7 @@ public partial class MainWindow : Window
         }
 
         var token = _windowLifetime.Token;
-        var error = await Task.Run(() => ClashVergeTray.RunCommand(command, token));
+        var error = await Task.Run(() => ClashVergeTray.RunCommand(command, token, foreground));
         if (!_closing && error is not null)
         {
             MessageBox.Show(this, error, "Clash Verge", MessageBoxButton.OK, MessageBoxImage.Information);
