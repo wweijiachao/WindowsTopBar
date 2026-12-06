@@ -46,7 +46,7 @@
 | 快捷方式点击 | 无运行阴影、无快捷方式进程轮询。目标在目录读取时缓存，点击才后台查询进程与窗口；按完整路径及当前会话匹配，仅查询有限进程信息，不读进程内存。最近窗口记录复用现有前台事件，最多保留 128 个句柄。前台判断与 QQ／微信共用 `MessengerWindows.InteractionForegroundWindow`：实际前台为 bar 或本进程弹窗时，回退最近的外部前台窗口。外部记录通过已有 Shell 和前台事件更新，不增设钩子或轮询。菜单保留打开前的判断结果；候选中优先选择该窗口，否则按最近使用顺序选择。 |
 | 主题与栏底染色 | 主题、系统设置或 DWM 状态变化时重新应用外观。亚克力开启且系统处于常规对比度时，窗口可见期间每秒采样。栏下约一栏高的横带缩为 48 × 6 像素取平均色，采样后释放 GDI 资源。 |
 | QQ 和微信提醒 | Windows Shell 的任务栏闪动信号触发提醒，窗口前台事件或状态检查识别到对应应用后停闪。 |
-| 按需操作 | 快捷菜单打开时读取目录，Clash Verge 悬停时读取托盘提示或本地配置。单击 Clash Verge 的等待取自 Windows 双击间隔。快速设置定位仅在用户点击打开后做有限次尝试。 |
+| 按需操作 | 快捷菜单打开时读取目录，Clash Verge 悬停时读取托盘提示或本地配置。单击 Clash Verge 立即打开仪表板，无双击判定计时器。快速设置定位仅在用户点击打开后做有限次尝试。 |
 
 输入法和状态读取通过后台任务执行，每类刷新最多保留一个正在执行的读取。WPF 控件由窗口线程更新。关闭窗口时取消等待中的操作，停止计时器，解除消息钩子和事件订阅，并释放原生资源。 [窗口代码](src/WindowsTopBar/MainWindow.xaml.cs) · [屏幕采样](src/WindowsTopBar/ScreenColorSampler.cs) · [快速设置](src/WindowsTopBar/SystemShortcuts.cs)
 
@@ -55,7 +55,8 @@
 - QQ 和微信从托盘唤起时使用用户配置的快捷键。闪动提醒使用 Shell 窗口事件及前台状态，应用只处理客户端和窗口状态。 [聊天窗口集成](src/WindowsTopBar/MessengerWindows.cs)
 - 快捷方式仅对直接 `.exe` 目标识别应用。同一程序参数不区分，文档、URL、脚本宿主和无法解析的目标走原启动方式。选中的窗口在点击时已处于前台，则用 `ShowWindowAsync(SW_MINIMIZE)` 最小化；否则恢复并申请前台焦点。拒绝操作时提示而不重新启动；没有可用窗口时让原链接处理启动或托盘唤醒。窗口关闭会取消待执行的激活等待，目录和状态任务完成后不再更新 UI。
 - 快速设置使用任务栏的系统按钮，调用失败时发送 `Win+A`。识别到系统面板后尝试对齐顶栏右端下方。 [快速设置集成](src/WindowsTopBar/SystemShortcuts.cs)
-- Clash Verge 的 TUN 指示读取已保存的开关，悬浮信息优先取系统托盘，回退到本地配置。仪表板由运行中的应用响应再次启动，TUN 和退出使用其已配置的全局快捷键。 [托盘集成](src/WindowsTopBar/ClashVergeTray.cs) · [配置读取](src/WindowsTopBar/ClashVergeSettings.cs)
+- Clash Verge 的 TUN 圆点及菜单对钩读取已保存的开关，复用 2 秒状态刷新；菜单打开时同步最近状态，快捷键发送失败时不保留菜单自动切换产生的对钩状态。悬浮信息优先取系统托盘，回退到本地配置。仪表板由运行中的应用响应再次启动，菜单 TUN 操作使用其已配置的全局快捷键，菜单不提供退出操作。 [托盘集成](src/WindowsTopBar/ClashVergeTray.cs) · [配置读取](src/WindowsTopBar/ClashVergeSettings.cs)
+- Clash Verge 右键菜单、快速启动右键菜单和左键列表复用 `MessengerWindows.ForegroundWindowChanged` 事件。各菜单在 `Opened` 时记录本次打开的系统运行时刻，在 `Closed` 时移除记录；仅当外部窗口事件的产生时刻晚于本次打开、且事件窗口仍是实际前台时关闭。WinEvent 保留原生事件时间，Shell 通知使用 `GetMessageTime`，避免延迟到达的旧事件误关新菜单；32 位时刻比较处理回绕。事件过滤本进程窗口，菜单自身获取焦点不会触发关闭。不增加钩子或轮询。
 
 ## 验证
 

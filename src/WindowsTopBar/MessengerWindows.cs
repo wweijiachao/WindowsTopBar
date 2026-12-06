@@ -27,7 +27,9 @@ internal sealed class MessengerWindows : IDisposable
 
     public MessengerWindows() => _foregroundCallback = OnForegroundChanged;
 
-    public event Action<nint>? ForegroundWindowChanged;
+    public event Action<nint, uint>? ForegroundWindowChanged;
+
+    public static nint CurrentForegroundWindow => GetForegroundWindow();
 
     public void Register(nint window)
     {
@@ -72,7 +74,7 @@ internal sealed class MessengerWindows : IDisposable
                 // Keep the shell notification as a backup when it agrees with the foreground.
                 if (target == GetForegroundWindow())
                 {
-                    ForegroundWindowChanged?.Invoke(target);
+                    ForegroundWindowChanged?.Invoke(target, unchecked((uint)GetMessageTime()));
                 }
             }
         }
@@ -85,7 +87,7 @@ internal sealed class MessengerWindows : IDisposable
         if (hook == _foregroundHook && IsExternalWindow(window))
         {
             _lastExternalForeground = window;
-            ForegroundWindowChanged?.Invoke(window);
+            ForegroundWindowChanged?.Invoke(window, eventTime);
         }
     }
 
@@ -298,6 +300,9 @@ internal sealed class MessengerWindows : IDisposable
 
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern nint GetForegroundWindow();
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern int GetMessageTime();
 
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern bool PostMessageW(nint window, uint message, nuint wParam, nint lParam);

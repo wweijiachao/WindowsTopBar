@@ -17,8 +17,6 @@ internal static class ClashVergeTray
         ? default
         : (true, ClashVergeSettings.ReadSwitches(ClashVergeSettings.Folder)?.Tun == true);
 
-    public static TimeSpan DoubleClickInterval => TimeSpan.FromMilliseconds(GetDoubleClickTime());
-
     public static string? ReadTooltip()
     {
         var tooltip = ReadShellTooltip();
@@ -178,9 +176,6 @@ internal static class ClashVergeTray
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern nint FindWindowExW(nint parent, nint after, string className, string? title);
-
-    [DllImport("user32.dll", ExactSpelling = true)]
-    private static extern uint GetDoubleClickTime();
 
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern uint GetWindowThreadProcessId(nint window, out uint processId);

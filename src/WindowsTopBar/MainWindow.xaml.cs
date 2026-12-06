@@ -70,10 +70,9 @@ public partial class MainWindow : Window
     private bool _openingQuickSettings;
     private bool _openingMessenger;
     private Task<string?>? _clashVergeToolTipRead;
-    private readonly DispatcherTimer _clashVergeClickTimer = new();
-    private bool _clashVergeDoubleClick;
     private bool _clashVergeTunEnabled;
     private ContextMenu? _shortcutsMenu;
+    private readonly Dictionary<ContextMenu, uint> _menuOpenedAt = new();
     private nint _shortcutMenuForeground;
     private int? _shortcutsDismissPress;
 
@@ -86,7 +85,6 @@ public partial class MainWindow : Window
         _tintTimer.Tick += RefreshEdgeTint;
         _statusTimer.Tick += RefreshStatus;
         _inputTimer.Tick += RefreshInputIndicator;
-        _clashVergeClickTimer.Tick += ClashVergeSingleClick;
         Loaded += (_, _) =>
         {
             _inputTimer.Start();
@@ -131,8 +129,6 @@ public partial class MainWindow : Window
         _pinnedShortcuts.Dispose();
         CentralHubMenu.IsOpen = false;
         _usageSystemEvents?.Dispose();
-        _clashVergeClickTimer.Stop();
-        _clashVergeClickTimer.Tick -= ClashVergeSingleClick;
         StopMessengerFlash(Messenger.QQ);
         StopMessengerFlash(Messenger.WeChat);
         if (_shortcutsMenu is { IsOpen: true } menu)
@@ -377,8 +373,41 @@ public partial class MainWindow : Window
 
     private bool HasMessengerFlash => QQGlyph.HasAnimatedProperties || WeChatGlyph.HasAnimatedProperties;
 
-    private void OnMessengerForegroundChanged(nint window)
+    private void AppMenu_Opened(object sender, RoutedEventArgs e)
     {
+        if (sender is ContextMenu menu)
+        {
+            _menuOpenedAt[menu] = unchecked((uint)Environment.TickCount);
+        }
+    }
+
+    private void AppMenu_Closed(object sender, RoutedEventArgs e)
+    {
+        if (sender is ContextMenu menu)
+        {
+            _menuOpenedAt.Remove(menu);
+        }
+    }
+
+    internal static bool ShouldDismissMenu(nint eventWindow, nint foregroundWindow, uint eventTime, uint openedAt) =>
+        eventWindow != 0 && eventWindow == foregroundWindow && unchecked((int)(eventTime - openedAt)) > 0;
+
+    private void OnMessengerForegroundChanged(nint window, uint eventTime)
+    {
+        if (!_closing)
+        {
+            // WinEvent and shell notifications can arrive after a new menu has opened.
+            // Only a newer event for the actual foreground window can dismiss that menu.
+            var foreground = MessengerWindows.CurrentForegroundWindow;
+            foreach (var (menu, openedAt) in _menuOpenedAt.ToArray())
+            {
+                if (menu.IsOpen && ShouldDismissMenu(window, foreground, eventTime, openedAt))
+                {
+                    menu.IsOpen = false;
+                }
+            }
+        }
+
         _shortcutApplications.RememberForeground(window);
         if (!_closing && HasMessengerFlash && MessengerWindows.ReadAttentionWindow(window) is { } messenger)
         {
@@ -502,6 +531,8 @@ public partial class MainWindow : Window
         // A context menu can take focus; retain the application that was foreground when it opened.
         _shortcutMenuForeground = _messengers.InteractionForegroundWindow;
         var menu = new ContextMenu { PlacementTarget = ShortcutsButton, Placement = PlacementMode.Bottom };
+        menu.Opened += AppMenu_Opened;
+        menu.Closed += AppMenu_Closed;
         menu.AddHandler(Mouse.PreviewMouseDownOutsideCapturedElementEvent,
             new MouseButtonEventHandler(ShortcutsMenu_PreviewMouseDownOutside), handledEventsToo: true);
         menu.Items.Add(new MenuItem { Header = "正在读取…", IsEnabled = false });
@@ -613,44 +644,14 @@ public partial class MainWindow : Window
         }
     }
 
-    private void UpdateClashVergeTunDot() =>
+    private void UpdateClashVergeTunDot()
+    {
         ClashVergeTunDot.Visibility = _clashVergeTunEnabled ? Visibility.Visible : Visibility.Collapsed;
-
-    private async void ClashVerge_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-    {
-        _clashVergeDoubleClick = false;
-        if (!_clashVergeClickTimer.IsEnabled)
-        {
-            return;
-        }
-
-        // Cancel at the second press so a double-click cannot toggle TUN before the release.
-        _clashVergeClickTimer.Stop();
-        _clashVergeDoubleClick = e.ClickCount == 2;
-        if (!_clashVergeDoubleClick)
-        {
-            await RunClashVergeCommand("toggle_tun_mode");
-        }
+        ClashVergeTunItem.IsChecked = _clashVergeTunEnabled;
     }
 
-    private async void ClashVerge_Click(object sender, RoutedEventArgs e)
-    {
-        if (_clashVergeDoubleClick)
-        {
-            _clashVergeDoubleClick = false;
-            await RunClashVergeCommand("dashboard");
-            return;
-        }
-
-        _clashVergeClickTimer.Interval = ClashVergeTray.DoubleClickInterval;
-        _clashVergeClickTimer.Start();
-    }
-
-    private async void ClashVergeSingleClick(object? sender, EventArgs e)
-    {
-        _clashVergeClickTimer.Stop();
-        await RunClashVergeCommand("toggle_tun_mode");
-    }
+    private async void ClashVerge_Click(object sender, RoutedEventArgs e) =>
+        await RunClashVergeCommand("dashboard");
 
     private async void ClashVergeToolTip_Opened(object sender, RoutedEventArgs e)
     {
@@ -667,13 +668,18 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ClashVerge_ContextMenuOpening(object sender, ContextMenuEventArgs e) =>
+    private void ClashVerge_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
         ClashVergeToolTip.IsOpen = false;
+        ClashVergeTunItem.IsChecked = _clashVergeTunEnabled;
+    }
 
     private async void ClashVergeMenu_Click(object sender, RoutedEventArgs e)
     {
         if (sender is MenuItem { Tag: string command })
         {
+            // The check mark reflects the saved state, including when sending the shortcut fails.
+            ClashVergeTunItem.IsChecked = _clashVergeTunEnabled;
             await RunClashVergeCommand(command);
         }
     }
