@@ -61,29 +61,22 @@ internal static class MessengerAttentionChecks
                 "The hub should show a neutral ring when reminders are disabled.");
             usageButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             PumpFor(50);
-            Check(usageButton.ContextMenu.IsOpen && usageButton.ContextMenu.IsVisible &&
-                usageButton.ContextMenu.PlacementTarget == usageButton,
+            var usageMenu = (ContextMenu)window.FindName("CentralHubMenu");
+            Check(usageMenu.IsOpen && usageMenu.IsVisible && usageMenu.PlacementTarget == usageButton,
                 "The hub menu must open below the button while reminders are disabled.");
-            Check(usageButton.ContextMenu.Items.Count == 2 &&
-                usageButton.ContextMenu.Items[0] == window.FindName("UsageStatusItem") &&
-                usageButton.ContextMenu.Items[1] == window.FindName("UsageStartRestItem"),
+            Check(usageMenu.Items.Count == 2 &&
+                usageMenu.Items[0] == window.FindName("UsageStatusItem") &&
+                usageMenu.Items[1] == window.FindName("UsageStartRestItem"),
                 "The hub menu should contain only the usage status and rest action.");
             Check(((UIElement)window.FindName("UsageStartRestItem")).Visibility == Visibility.Collapsed,
                 "The hub offered to start a rest while reminders were disabled.");
-            usageButton.ContextMenu.IsOpen = false;
-
-            var input = (FrameworkElement)window.FindName("InputIndicator");
-            var quickSettings = (FrameworkElement)window.FindName("QuickSettingsButton");
-            var clockArea = (FrameworkElement)window.FindName("ClockArea");
-            Point Position(FrameworkElement element) => element.TranslatePoint(new Point(), window);
+            usageMenu.IsOpen = false;
             window.UpdateLayout();
-            var systemPositions = (Position(input), Position(quickSettings), Position(clockArea));
-            Check(Math.Abs(systemPositions.Item3.X + clockArea.ActualWidth - window.ActualWidth) < 1,
-                "The clock area should reach the right edge of the bar.");
-
-            var launcher = (FrameworkElement)window.FindName("ShortcutsButton");
-            Check(window.InputHitTest(new Point(0.5, 0.5)) is DependencyObject corner && launcher.IsAncestorOf(corner),
-                "Quick Launch should receive mouse input at the upper-left corner.");
+            Check(window.InputHitTest(new Point(18, 18)) is DependencyObject center && usageButton.IsAncestorOf(center),
+                "The reminder should receive input in the center of the floating window.");
+            Check(!((DispatcherTimer)type.GetField("_inputTimer", members)!.GetValue(window)!).IsEnabled &&
+                !((DispatcherTimer)type.GetField("_clock", members)!.GetValue(window)!).IsEnabled,
+                "Hidden controls should not poll for updates.");
 
             var tunEnabled = type.GetField("_clashVergeTunEnabled", members)!;
             var updateTunDot = type.GetMethod("UpdateClashVergeTunDot", members)!;
@@ -104,12 +97,8 @@ internal static class MessengerAttentionChecks
             setReminder.Invoke(reminder, [true, 0L]);
             renderReminder.Invoke(window, [0L]);
             window.UpdateLayout();
-            Check(systemPositions == (Position(input), Position(quickSettings), Position(clockArea)),
-                "Showing app icons and the reminder moved the fixed system controls.");
-            var qqButton = (FrameworkElement)window.FindName("QQButton");
-            var qqTop = qqButton.TranslatePoint(new Point(qqButton.ActualWidth / 2, 0.5), window);
-            Check(window.InputHitTest(qqTop) is DependencyObject edge && qqButton.IsAncestorOf(edge),
-                "The QQ button should receive mouse input at the top edge.");
+            Check(!((FrameworkElement)window.FindName("QQButton")).IsVisible && usageButton.IsVisible,
+                "Hidden app icons should not overlap the floating button.");
 
             // The old animation finished after four 600 ms cycles.
             PumpFor(2650);

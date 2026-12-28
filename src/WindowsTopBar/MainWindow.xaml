@@ -5,12 +5,14 @@
         Title="Windows Top Bar"
         Left="0"
         Top="0"
-        Width="640"
-        Height="28"
+        Width="36"
+        Height="36"
         WindowStyle="None"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
         ShowActivated="False"
+        Topmost="True"
+        ContextMenuService.IsEnabled="False"
         Background="#F1EFEB"
         Foreground="#33353A">
     <Window.Resources>
@@ -66,14 +68,138 @@
             <Setter Property="StrokeLineJoin" Value="Round" />
         </Style>
     </Window.Resources>
-    <Grid x:Name="BarLayout" Background="Transparent" SizeChanged="BarLayout_SizeChanged">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="Auto" />
-        </Grid.ColumnDefinitions>
-        <Border Grid.ColumnSpan="3" Background="Transparent" MouseLeftButtonDown="BarBackground_MouseLeftButtonDown">
-            <Border.ContextMenu>
+    <Window.ContextMenu>
+        <ContextMenu x:Name="CentralHubMenu" Placement="Bottom" Opened="CentralHubMenu_Opened">
+            <MenuItem x:Name="UsageStatusItem" IsEnabled="False" />
+            <MenuItem x:Name="UsageStartRestItem" Header="开始休息" Visibility="Collapsed" Click="UsageStartRest_Click" />
+        </ContextMenu>
+    </Window.ContextMenu>
+    <Grid>
+        <Grid x:Name="BarLayout" Visibility="Collapsed" Background="Transparent" SizeChanged="BarLayout_SizeChanged">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border Grid.ColumnSpan="3" Background="Transparent" MouseLeftButtonDown="BarBackground_MouseLeftButtonDown" />
+            <Button x:Name="ShortcutsButton" Style="{StaticResource StatusButton}" HorizontalAlignment="Left"
+                    Width="84" BorderThickness="8,2,0,0" Click="Shortcuts_Click"
+                    PreviewMouseLeftButtonDown="Shortcuts_PreviewMouseLeftButtonDown"
+                    Content="快速启动 ▾" AutomationProperties.Name="快速启动">
+                <Button.ContextMenu>
+                    <ContextMenu Opened="AppMenu_Opened" Closed="AppMenu_Closed">
+                        <MenuItem Header="打开快速启动目录" Click="OpenShortcutsFolder_Click" />
+                        <MenuItem Header="打开固定目录（Pinned）" Click="OpenPinnedFolder_Click" />
+                    </ContextMenu>
+                </Button.ContextMenu>
+            </Button>
+            <StackPanel x:Name="PinnedShortcutsArea" Grid.ColumnSpan="3" Orientation="Horizontal"
+                        HorizontalAlignment="Left" Margin="84,0,0,0" Width="0" ClipToBounds="True" />
+            <local:AppStatusPanel x:Name="AppStatusArea" Grid.Column="1" ClipToBounds="True" SizeChanged="BarLayout_SizeChanged">
+                <Button x:Name="QQButton" Width="36" Style="{StaticResource StatusButton}" Click="QQ_Click"
+                        Visibility="Collapsed" AutomationProperties.Name="打开 QQ" ToolTip="QQ"
+                        ToolTipService.InitialShowDelay="500" ToolTipService.BetweenShowDelay="0">
+                    <Path x:Name="QQGlyph" Width="14.4" Height="16.2" Stretch="Uniform"
+                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          Data="M 8,0.7 C 4.8,0.7 3.3,3.2 3.1,6.6 L 2.9,8 C 1.4,9.9 0.6,12.7 1,14 C 1.4,14.7 2.3,13.6 3,12.9 C 3.3,14 3.7,14.7 4.2,15.1 C 2.2,15.5 1.8,17.1 3.9,17.4 C 5.6,17.7 6.9,17.1 8,16.7 C 9.1,17.1 10.4,17.7 12.1,17.4 C 14.2,17.1 13.8,15.5 11.8,15.1 C 12.3,14.7 12.7,14 13,12.9 C 13.7,13.6 14.6,14.7 15,14 C 15.4,12.7 14.6,9.9 13.1,8 L 12.9,6.6 C 12.7,3.2 11.2,0.7 8,0.7 Z" />
+                </Button>
+                <Button x:Name="WeChatButton" Width="36" Style="{StaticResource StatusButton}" Click="WeChat_Click"
+                        Visibility="Collapsed" AutomationProperties.Name="打开微信" ToolTip="微信"
+                        ToolTipService.InitialShowDelay="500" ToolTipService.BetweenShowDelay="0">
+                    <Path x:Name="WeChatGlyph" Width="17.1" Height="15.3" Stretch="Uniform"
+                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          Data="F0 M 7,1 C 3.2,1 0.5,3.5 0.5,6.5 C 0.5,8.2 1.4,9.5 2.6,10.5 L 2.1,12.6 4.7,11.4 C 5.4,11.6 6,11.8 6.7,11.8 C 6.6,11.4 6.5,11 6.5,10.6 C 6.5,7.3 9.4,4.8 13.1,4.8 C 12.3,2.5 9.9,1 7,1 Z M 4.1,4.5 A 0.75,0.75 0 1 0 5.6,4.5 A 0.75,0.75 0 1 0 4.1,4.5 Z M 8.4,4.5 A 0.75,0.75 0 1 0 9.9,4.5 A 0.75,0.75 0 1 0 8.4,4.5 Z M 13.1,5.8 C 10,5.8 7.5,7.9 7.5,10.6 C 7.5,13.3 10,15.4 13.1,15.4 C 13.9,15.4 14.6,15.3 15.2,15 L 17.3,16 16.8,14.1 C 18,13.2 18.7,12 18.7,10.6 C 18.7,7.9 16.2,5.8 13.1,5.8 Z M 10.4,9.3 A 0.65,0.65 0 1 0 11.7,9.3 A 0.65,0.65 0 1 0 10.4,9.3 Z M 14.5,9.3 A 0.65,0.65 0 1 0 15.8,9.3 A 0.65,0.65 0 1 0 14.5,9.3 Z" />
+                </Button>
+                <Button x:Name="ClashVergeButton" MinWidth="36" Style="{StaticResource StatusButton}" Visibility="Collapsed"
+                        AutomationProperties.Name="Clash Verge" AutomationProperties.HelpText="单击唤出主面板，主面板在前台时单击关闭到托盘，右键打开菜单"
+                        Click="ClashVerge_Click"
+                        ContextMenuOpening="ClashVerge_ContextMenuOpening"
+                        ToolTipService.InitialShowDelay="500" ToolTipService.BetweenShowDelay="0">
+                    <Button.ToolTip>
+                        <ToolTip x:Name="ClashVergeToolTip" Opened="ClashVergeToolTip_Opened" Placement="Bottom">
+                            <TextBlock x:Name="ClashVergeToolTipText" Text="Clash Verge" TextWrapping="Wrap" MaxWidth="320" />
+                        </ToolTip>
+                    </Button.ToolTip>
+                    <Button.ContextMenu>
+                        <ContextMenu Placement="MousePoint" Opened="AppMenu_Opened" Closed="AppMenu_Closed">
+                            <MenuItem Header="仪表板" Tag="dashboard" Click="ClashVergeMenu_Click" />
+                            <MenuItem x:Name="ClashVergeTunItem" Header="TUN" IsCheckable="True" Tag="toggle_tun_mode" Click="ClashVergeMenu_Click" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                    <Grid Width="18" Height="17" IsHitTestVisible="False">
+                        <Path x:Name="ClashVergeIcon" Width="16" Height="16" Stretch="Uniform"
+                              HorizontalAlignment="Left" VerticalAlignment="Top"
+                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              Data="F0 M 2,7 L 2,2 Q 2,1 3,1.5 L 7,4.5 Q 10,3.6 13,4.5 L 17,1.5 Q 18,1 18,2 L 18,7 Q 20,9.5 20,13 Q 20,19 10,19 Q 0,19 0,13 Q 0,9.5 2,7 Z M 6,11.5 A 1,1 0 1 0 6,13.5 A 1,1 0 1 0 6,11.5 Z M 14,11.5 A 1,1 0 1 0 14,13.5 A 1,1 0 1 0 14,11.5 Z M 8.5,15 L 11.5,15 L 10,16.5 Z" />
+                        <Ellipse x:Name="ClashVergeTunDot" Width="7" Height="7" StrokeThickness="1.25"
+                                 Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                 HorizontalAlignment="Right" VerticalAlignment="Bottom" Visibility="Collapsed" />
+                    </Grid>
+                </Button>
+                <TextBlock Text="|"
+                           Margin="4,0" VerticalAlignment="Center" Opacity="0.45" IsHitTestVisible="False" />
+            </local:AppStatusPanel>
+            <Grid Grid.Column="2" Background="Transparent">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid x:Name="InputIndicator" MinWidth="33" Background="Transparent" Style="{StaticResource StatusTooltipTiming}"
+                      ToolTip="输入法" AutomationProperties.Name="输入法">
+                    <TextBlock x:Name="InputText" FontSize="12" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Grid>
+                <Button x:Name="QuickSettingsButton" Grid.Column="1" Style="{StaticResource StatusButton}" Click="QuickSettings_Click" AutomationProperties.Name="打开快速设置">
+                    <StackPanel Orientation="Horizontal">
+                        <Canvas x:Name="WifiIcon" Width="17" Height="16" Margin="0,0,14,0" Background="Transparent"
+                                Style="{StaticResource StatusTooltipTiming}">
+                            <Path Style="{StaticResource StatusGlyph}"
+                                  Data="M 1.5,5.5 Q 8.5,-0.5 15.5,5.5 M 3.8,8 Q 8.5,4 13.2,8 M 6,10.4 Q 8.5,8.3 11,10.4" />
+                            <Ellipse Width="2" Height="2" Canvas.Left="7.5" Canvas.Top="12.3"
+                                     Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            <Path x:Name="WifiDisconnected" Style="{StaticResource StatusGlyph}" Data="M 2,2 L 15,14" Visibility="Collapsed" />
+                        </Canvas>
+                        <Canvas x:Name="VolumeIcon" Width="17" Height="16" Background="Transparent"
+                                Style="{StaticResource StatusTooltipTiming}">
+                            <Path Style="{StaticResource StatusGlyph}" Data="M 1.5,6 L 4.4,6 8,3 8,13 4.4,10 1.5,10 Z" />
+                            <Path x:Name="VolumeWaves" Style="{StaticResource StatusGlyph}" Data="M 11,5 Q 14,8 11,11 M 13.3,2.8 Q 18.3,8 13.3,13.2" />
+                            <Path x:Name="VolumeMute" Style="{StaticResource StatusGlyph}" Data="M 11,6 L 15,10 M 15,6 L 11,10" Visibility="Collapsed" />
+                        </Canvas>
+                        <StackPanel x:Name="BatteryIndicator" Orientation="Horizontal" Margin="14,0,0,0" Background="Transparent"
+                                    Style="{StaticResource StatusTooltipTiming}">
+                            <TextBlock x:Name="BatteryText" Text="—" VerticalAlignment="Center" Margin="0,0,5,0" />
+                            <Canvas Width="23" Height="15">
+                                <Rectangle Width="19" Height="11" Canvas.Left="1" Canvas.Top="2" RadiusX="2.5" RadiusY="2.5"
+                                           StrokeThickness="1.4" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                <Rectangle Width="1.7" Height="4.5" Canvas.Left="20.5" Canvas.Top="5.25" RadiusX="0.75" RadiusY="0.75"
+                                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                <Rectangle x:Name="BatteryFill" Width="0" Height="6.5" Canvas.Left="3.25" Canvas.Top="4.25" RadiusX="1" RadiusY="1"
+                                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                <Path x:Name="BatteryCharging" Style="{StaticResource StatusGlyph}" Data="M 12,3.5 L 8.3,8 11.7,8 9.3,11.4" Visibility="Collapsed" />
+                            </Canvas>
+                        </StackPanel>
+                    </StackPanel>
+                </Button>
+                <Border x:Name="ClockArea" Grid.Column="2" Background="Transparent" Padding="10,0,14,0"
+                        Style="{StaticResource StatusTooltipTiming}"
+                        ToolTipService.Placement="Bottom" ToolTipService.HasDropShadow="False">
+                    <TextBlock x:Name="ClockText" VerticalAlignment="Center" FontSize="13"
+                               FontWeight="SemiBold" AutomationProperties.Name="当前时间" />
+                </Border>
+            </Grid>
+        </Grid>
+        <Button x:Name="CentralHubButton" Width="36" Height="36" Focusable="False" ContextMenuService.IsEnabled="True"
+                Style="{StaticResource StatusButton}" AutomationProperties.Name="WindowsTopBar 功能菜单"
+                AutomationProperties.HelpText="左键查看使用时间，按住拖动，右键设置或退出"
+                Click="CentralHub_Click" PreviewMouseLeftButtonDown="CentralHub_PreviewMouseLeftButtonDown"
+                PreviewMouseMove="CentralHub_PreviewMouseMove"
+                ToolTipOpening="CentralHub_ToolTipOpening" ToolTipService.InitialShowDelay="500"
+                ToolTipService.BetweenShowDelay="0">
+            <Button.ToolTip>
+                <ToolTip x:Name="CentralHubTip" Placement="Bottom" />
+            </Button.ToolTip>
+            <Button.ContextMenu>
                 <ContextMenu>
                     <MenuItem Header="主题">
                         <MenuItem x:Name="DarkThemeItem" Header="深色" IsCheckable="True" Click="Theme_Click" />
@@ -87,130 +213,6 @@
                     <Separator />
                     <MenuItem Header="打开配置文件目录" Click="OpenSettingsFolder_Click" />
                     <MenuItem Header="退出" Click="Exit_Click" />
-                </ContextMenu>
-            </Border.ContextMenu>
-        </Border>
-        <Button x:Name="ShortcutsButton" Style="{StaticResource StatusButton}" HorizontalAlignment="Left"
-                Width="84" BorderThickness="8,2,0,0" Click="Shortcuts_Click"
-                PreviewMouseLeftButtonDown="Shortcuts_PreviewMouseLeftButtonDown"
-                Content="快速启动 ▾" AutomationProperties.Name="快速启动">
-            <Button.ContextMenu>
-                <ContextMenu Opened="AppMenu_Opened" Closed="AppMenu_Closed">
-                    <MenuItem Header="打开快速启动目录" Click="OpenShortcutsFolder_Click" />
-                    <MenuItem Header="打开固定目录（Pinned）" Click="OpenPinnedFolder_Click" />
-                </ContextMenu>
-            </Button.ContextMenu>
-        </Button>
-        <StackPanel x:Name="PinnedShortcutsArea" Grid.ColumnSpan="3" Orientation="Horizontal"
-                    HorizontalAlignment="Left" Margin="84,0,0,0" Width="0" ClipToBounds="True" />
-        <local:AppStatusPanel x:Name="AppStatusArea" Grid.Column="1" ClipToBounds="True" SizeChanged="BarLayout_SizeChanged">
-            <Button x:Name="QQButton" Width="36" Style="{StaticResource StatusButton}" Click="QQ_Click"
-                    Visibility="Collapsed" AutomationProperties.Name="打开 QQ" ToolTip="QQ"
-                    ToolTipService.InitialShowDelay="500" ToolTipService.BetweenShowDelay="0">
-                <Path x:Name="QQGlyph" Width="14.4" Height="16.2" Stretch="Uniform"
-                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                      Data="M 8,0.7 C 4.8,0.7 3.3,3.2 3.1,6.6 L 2.9,8 C 1.4,9.9 0.6,12.7 1,14 C 1.4,14.7 2.3,13.6 3,12.9 C 3.3,14 3.7,14.7 4.2,15.1 C 2.2,15.5 1.8,17.1 3.9,17.4 C 5.6,17.7 6.9,17.1 8,16.7 C 9.1,17.1 10.4,17.7 12.1,17.4 C 14.2,17.1 13.8,15.5 11.8,15.1 C 12.3,14.7 12.7,14 13,12.9 C 13.7,13.6 14.6,14.7 15,14 C 15.4,12.7 14.6,9.9 13.1,8 L 12.9,6.6 C 12.7,3.2 11.2,0.7 8,0.7 Z" />
-            </Button>
-            <Button x:Name="WeChatButton" Width="36" Style="{StaticResource StatusButton}" Click="WeChat_Click"
-                    Visibility="Collapsed" AutomationProperties.Name="打开微信" ToolTip="微信"
-                    ToolTipService.InitialShowDelay="500" ToolTipService.BetweenShowDelay="0">
-                <Path x:Name="WeChatGlyph" Width="17.1" Height="15.3" Stretch="Uniform"
-                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                      Data="F0 M 7,1 C 3.2,1 0.5,3.5 0.5,6.5 C 0.5,8.2 1.4,9.5 2.6,10.5 L 2.1,12.6 4.7,11.4 C 5.4,11.6 6,11.8 6.7,11.8 C 6.6,11.4 6.5,11 6.5,10.6 C 6.5,7.3 9.4,4.8 13.1,4.8 C 12.3,2.5 9.9,1 7,1 Z M 4.1,4.5 A 0.75,0.75 0 1 0 5.6,4.5 A 0.75,0.75 0 1 0 4.1,4.5 Z M 8.4,4.5 A 0.75,0.75 0 1 0 9.9,4.5 A 0.75,0.75 0 1 0 8.4,4.5 Z M 13.1,5.8 C 10,5.8 7.5,7.9 7.5,10.6 C 7.5,13.3 10,15.4 13.1,15.4 C 13.9,15.4 14.6,15.3 15.2,15 L 17.3,16 16.8,14.1 C 18,13.2 18.7,12 18.7,10.6 C 18.7,7.9 16.2,5.8 13.1,5.8 Z M 10.4,9.3 A 0.65,0.65 0 1 0 11.7,9.3 A 0.65,0.65 0 1 0 10.4,9.3 Z M 14.5,9.3 A 0.65,0.65 0 1 0 15.8,9.3 A 0.65,0.65 0 1 0 14.5,9.3 Z" />
-            </Button>
-            <Button x:Name="ClashVergeButton" MinWidth="36" Style="{StaticResource StatusButton}" Visibility="Collapsed"
-                    AutomationProperties.Name="Clash Verge" AutomationProperties.HelpText="单击唤出主面板，主面板在前台时单击关闭到托盘，右键打开菜单"
-                    Click="ClashVerge_Click"
-                    ContextMenuOpening="ClashVerge_ContextMenuOpening"
-                    ToolTipService.InitialShowDelay="500" ToolTipService.BetweenShowDelay="0">
-                <Button.ToolTip>
-                    <ToolTip x:Name="ClashVergeToolTip" Opened="ClashVergeToolTip_Opened" Placement="Bottom">
-                        <TextBlock x:Name="ClashVergeToolTipText" Text="Clash Verge" TextWrapping="Wrap" MaxWidth="320" />
-                    </ToolTip>
-                </Button.ToolTip>
-                <Button.ContextMenu>
-                    <ContextMenu Placement="MousePoint" Opened="AppMenu_Opened" Closed="AppMenu_Closed">
-                        <MenuItem Header="仪表板" Tag="dashboard" Click="ClashVergeMenu_Click" />
-                        <MenuItem x:Name="ClashVergeTunItem" Header="TUN" IsCheckable="True" Tag="toggle_tun_mode" Click="ClashVergeMenu_Click" />
-                    </ContextMenu>
-                </Button.ContextMenu>
-                <Grid Width="18" Height="17" IsHitTestVisible="False">
-                    <Path x:Name="ClashVergeIcon" Width="16" Height="16" Stretch="Uniform"
-                          HorizontalAlignment="Left" VerticalAlignment="Top"
-                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                          Data="F0 M 2,7 L 2,2 Q 2,1 3,1.5 L 7,4.5 Q 10,3.6 13,4.5 L 17,1.5 Q 18,1 18,2 L 18,7 Q 20,9.5 20,13 Q 20,19 10,19 Q 0,19 0,13 Q 0,9.5 2,7 Z M 6,11.5 A 1,1 0 1 0 6,13.5 A 1,1 0 1 0 6,11.5 Z M 14,11.5 A 1,1 0 1 0 14,13.5 A 1,1 0 1 0 14,11.5 Z M 8.5,15 L 11.5,15 L 10,16.5 Z" />
-                    <Ellipse x:Name="ClashVergeTunDot" Width="7" Height="7" StrokeThickness="1.25"
-                             Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                             HorizontalAlignment="Right" VerticalAlignment="Bottom" Visibility="Collapsed" />
-                </Grid>
-            </Button>
-            <TextBlock Text="|"
-                       Margin="4,0" VerticalAlignment="Center" Opacity="0.45" IsHitTestVisible="False" />
-        </local:AppStatusPanel>
-        <Grid Grid.Column="2" Background="Transparent">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <Grid x:Name="InputIndicator" MinWidth="33" Background="Transparent" Style="{StaticResource StatusTooltipTiming}"
-                  ToolTip="输入法" AutomationProperties.Name="输入法">
-                <TextBlock x:Name="InputText" FontSize="12" FontWeight="SemiBold"
-                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Grid>
-            <Button x:Name="QuickSettingsButton" Grid.Column="1" Style="{StaticResource StatusButton}" Click="QuickSettings_Click" AutomationProperties.Name="打开快速设置">
-                <StackPanel Orientation="Horizontal">
-                    <Canvas x:Name="WifiIcon" Width="17" Height="16" Margin="0,0,14,0" Background="Transparent"
-                            Style="{StaticResource StatusTooltipTiming}">
-                        <Path Style="{StaticResource StatusGlyph}"
-                              Data="M 1.5,5.5 Q 8.5,-0.5 15.5,5.5 M 3.8,8 Q 8.5,4 13.2,8 M 6,10.4 Q 8.5,8.3 11,10.4" />
-                        <Ellipse Width="2" Height="2" Canvas.Left="7.5" Canvas.Top="12.3"
-                                 Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                        <Path x:Name="WifiDisconnected" Style="{StaticResource StatusGlyph}" Data="M 2,2 L 15,14" Visibility="Collapsed" />
-                    </Canvas>
-                    <Canvas x:Name="VolumeIcon" Width="17" Height="16" Background="Transparent"
-                            Style="{StaticResource StatusTooltipTiming}">
-                        <Path Style="{StaticResource StatusGlyph}" Data="M 1.5,6 L 4.4,6 8,3 8,13 4.4,10 1.5,10 Z" />
-                        <Path x:Name="VolumeWaves" Style="{StaticResource StatusGlyph}" Data="M 11,5 Q 14,8 11,11 M 13.3,2.8 Q 18.3,8 13.3,13.2" />
-                        <Path x:Name="VolumeMute" Style="{StaticResource StatusGlyph}" Data="M 11,6 L 15,10 M 15,6 L 11,10" Visibility="Collapsed" />
-                    </Canvas>
-                    <StackPanel x:Name="BatteryIndicator" Orientation="Horizontal" Margin="14,0,0,0" Background="Transparent"
-                                Style="{StaticResource StatusTooltipTiming}">
-                        <TextBlock x:Name="BatteryText" Text="—" VerticalAlignment="Center" Margin="0,0,5,0" />
-                        <Canvas Width="23" Height="15">
-                            <Rectangle Width="19" Height="11" Canvas.Left="1" Canvas.Top="2" RadiusX="2.5" RadiusY="2.5"
-                                       StrokeThickness="1.4" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                            <Rectangle Width="1.7" Height="4.5" Canvas.Left="20.5" Canvas.Top="5.25" RadiusX="0.75" RadiusY="0.75"
-                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                            <Rectangle x:Name="BatteryFill" Width="0" Height="6.5" Canvas.Left="3.25" Canvas.Top="4.25" RadiusX="1" RadiusY="1"
-                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                            <Path x:Name="BatteryCharging" Style="{StaticResource StatusGlyph}" Data="M 12,3.5 L 8.3,8 11.7,8 9.3,11.4" Visibility="Collapsed" />
-                        </Canvas>
-                    </StackPanel>
-                </StackPanel>
-            </Button>
-            <Border x:Name="ClockArea" Grid.Column="2" Background="Transparent" Padding="10,0,14,0"
-                    Style="{StaticResource StatusTooltipTiming}"
-                    ToolTipService.Placement="Bottom" ToolTipService.HasDropShadow="False">
-                <TextBlock x:Name="ClockText" VerticalAlignment="Center" FontSize="13"
-                           FontWeight="SemiBold" AutomationProperties.Name="当前时间" />
-            </Border>
-        </Grid>
-        <Button x:Name="CentralHubButton" Grid.ColumnSpan="3" HorizontalAlignment="Center" Width="36"
-                Style="{StaticResource StatusButton}" AutomationProperties.Name="WindowsTopBar 功能菜单"
-                Click="CentralHub_Click" ContextMenuService.IsEnabled="False"
-                ToolTipOpening="CentralHub_ToolTipOpening" ToolTipService.InitialShowDelay="500"
-                ToolTipService.BetweenShowDelay="0">
-            <Button.RenderTransform>
-                <TranslateTransform x:Name="CentralHubOffset" />
-            </Button.RenderTransform>
-            <Button.ToolTip>
-                <ToolTip x:Name="CentralHubTip" Placement="Bottom" />
-            </Button.ToolTip>
-            <Button.ContextMenu>
-                <ContextMenu x:Name="CentralHubMenu" Placement="Bottom" Opened="CentralHubMenu_Opened">
-                    <MenuItem x:Name="UsageStatusItem" IsEnabled="False" />
-                    <MenuItem x:Name="UsageStartRestItem" Header="开始休息" Visibility="Collapsed" Click="UsageStartRest_Click" />
                 </ContextMenu>
             </Button.ContextMenu>
             <Canvas Width="14" Height="14" IsHitTestVisible="False">

@@ -80,6 +80,7 @@ internal static class PinnedShortcutChecks
                 "An unrelated executable with the same name was matched.");
 
             var layout = (FrameworkElement)bar.FindName("BarLayout");
+            layout.Visibility = Visibility.Visible;
             var panel = (Panel)bar.FindName("PinnedShortcutsArea");
             var many = Array.CreateInstance(Type("ShortcutEntry"), 40);
             for (var i = 0; i < many.Length; i++) many.SetValue(Activator.CreateInstance(Type("ShortcutEntry"), [$"app{i:D2}.lnk"]), i);
@@ -89,17 +90,18 @@ internal static class PinnedShortcutChecks
             foreach (var width in new[] { 1000.0, 640.0, 4000.0 })
             {
                 layout.Measure(new Size(width, 28)); layout.Arrange(new Rect(0, 0, width, 28)); layout.UpdateLayout();
-                var hub = (FrameworkElement)bar.FindName("CentralHubButton");
                 var clock = (FrameworkElement)bar.FindName("ClockArea");
-                Check(Math.Abs(hub.TranslatePoint(new Point(), layout).X + hub.ActualWidth / 2 - width / 2) < .01, "Pins moved the hub.");
                 Check(Math.Abs(clock.TranslatePoint(new Point(), layout).X + clock.ActualWidth - width) < .01, "Pins moved the clock.");
                 var visible = panel.Children.Cast<FrameworkElement>().Where(child => child.Visibility == Visibility.Visible).ToArray();
-                Check(visible.All(child => child.ActualWidth == 33 && child.TranslatePoint(new Point(), layout).X + 33 <= hub.TranslatePoint(new Point(), layout).X), "A partial/overlapping pin was visible.");
+                Check(visible.Length == Math.Min(40, (int)((width / 2 - 18 - 84) / 33)) &&
+                    visible.All(child => child.ActualWidth == 33 && child.TranslatePoint(new Point(), layout).X + 33 <= width / 2 - 18),
+                    "A complete pin was lost or a partial pin was visible.");
                 var menu = new ContextMenu();
                 Type("MainWindow").GetMethod("PopulateShortcutsMenu", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(bar, [menu]);
                 var overflow = menu.Items.OfType<MenuItem>().FirstOrDefault(item => Equals(item.Header, "固定项目"));
                 Check((overflow?.Items.Count ?? 0) == 40 - visible.Length, "Overflow pins were lost or duplicated.");
             }
+            layout.Visibility = Visibility.Collapsed;
             var target = new Window { Title = "Shortcut checks", Width = 260, Height = 100 };
             try
             {

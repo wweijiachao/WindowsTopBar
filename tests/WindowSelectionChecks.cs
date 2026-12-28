@@ -7,10 +7,10 @@ using System.IO;
 using System.Reflection;
 
 var assembly = Assembly.LoadFrom(Path.GetFullPath(args[0]));
-var appBar = assembly.GetType("WindowsTopBar.AppBar", throwOnError: true)!;
-var rect = appBar.GetNestedType("Rect", BindingFlags.NonPublic)!;
-var candidate = appBar.GetNestedType("WindowCandidate", BindingFlags.NonPublic)!;
-var select = appBar.GetMethod("SelectWindow", BindingFlags.NonPublic | BindingFlags.Static)!;
+var window = assembly.GetType("WindowsTopBar.FloatingWindow", throwOnError: true)!;
+var rect = window.GetNestedType("Rect", BindingFlags.NonPublic)!;
+var candidate = window.GetNestedType("WindowCandidate", BindingFlags.NonPublic)!;
+var select = window.GetMethod("SelectWindow", BindingFlags.NonPublic | BindingFlags.Static)!;
 
 var workArea = Bounds(0, 28, 1920, 1040);
 var left = Window(1, false, Bounds(2, 30, 637, 1038));

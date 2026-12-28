@@ -20,6 +20,20 @@ internal static class CentralHubChecks
         var window = (Window)Activator.CreateInstance(windowType)!;
         var layout = Find<FrameworkElement>("BarLayout");
         var hub = Find<Button>("CentralHubButton");
+        var root = (FrameworkElement)window.Content;
+        root.Measure(new Size(window.Width, window.Height));
+        root.Arrange(new Rect(0, 0, window.Width, window.Height));
+        Check(window.Width == 36 && window.Height == 36 && window.Topmost &&
+            !window.ShowInTaskbar && !window.ShowActivated, "Unexpected floating window defaults.");
+        Check(layout.Visibility == Visibility.Collapsed && hub.Visibility == Visibility.Visible &&
+            hub.ActualWidth == window.Width && hub.ActualHeight == window.Height,
+            "The reminder button must fill the collapsed window.");
+        Check(hub.ContextMenu != null && ContextMenuService.GetIsEnabled(hub) &&
+            hub.ContextMenu != window.ContextMenu && hub.ContextMenu.Items.Contains(window.FindName("UsageReminderEnabledItem")),
+            "Right-click settings and the usage menu must be separate.");
+
+        // Exercise the retained application panel in isolation, without showing a window.
+        layout.Visibility = Visibility.Visible;
         var clock = Find<FrameworkElement>("ClockArea");
         var qq = Find<Button>("QQButton");
         var weChat = Find<Button>("WeChatButton");
@@ -29,13 +43,12 @@ internal static class CentralHubChecks
 
         qq.Visibility = weChat.Visibility = clash.Visibility = Visibility.Visible;
         Arrange(1000);
-        Check(Math.Abs(LeftOf(hub) + hub.ActualWidth / 2 - 500) < 0.01, "Hub moved away from the midpoint.");
-        Check(LeftOf(qq) >= LeftOf(hub) + hub.ActualWidth && LeftOf(clash) < RightOf(apps),
-            "Application buttons should fit to the right of the hub.");
+        Check(LeftOf(qq) < LeftOf(weChat) && LeftOf(weChat) < LeftOf(clash) && RightOf(clash) <= RightOf(apps),
+            "Application buttons should fit in order.");
 
         clash.Visibility = Visibility.Collapsed;
         Arrange(1000);
-        Check(Math.Abs(LeftOf(hub) + hub.ActualWidth / 2 - 500) < 0.01, "App visibility moved the hub.");
+        Check(RightOf(weChat) <= RightOf(apps), "The last visible app must fit.");
         clash.Visibility = Visibility.Visible;
 
         var systemAreaWidth = 1000 - RightOf(apps);
@@ -43,15 +56,7 @@ internal static class CentralHubChecks
         Arrange(narrowWidth);
         Check(Math.Abs(RightOf(clock) - narrowWidth) < 0.01, "The clock must stay at the right edge.");
         Check(LeftOf(qq) >= RightOf(apps), "An overflowing icon must be clipped in full.");
-        Check(LeftOf(clash) >= RightOf(hub) && RightOf(clash) <= RightOf(apps),
-            "An icon that fits should remain visible.");
-
-        windowType.GetMethod("ApplyCentralHubOffset", BindingFlags.NonPublic | BindingFlags.Instance)!
-            .Invoke(window, [20.0]);
-        Arrange(narrowWidth);
-        Check(Math.Abs(LeftOf(hub) + hub.ActualWidth / 2 - (narrowWidth / 2 + 20)) < 0.01,
-            "The hub must track the display offset.");
-        Check(Math.Abs(RightOf(clock) - narrowWidth) < 0.01, "The display offset must not move the clock.");
+        Check(RightOf(clash) <= RightOf(apps), "An icon that fits should remain visible.");
 
         Console.WriteLine("Central hub layout checks passed.");
 

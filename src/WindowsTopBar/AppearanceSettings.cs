@@ -39,6 +39,7 @@ internal sealed record AppearanceSettings
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowsTopBar");
 
     public static string FilePath { get; } = Path.Combine(Folder, "settings.json");
+    public static string PositionPath { get; } = Path.Combine(Folder, "position.json");
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
@@ -103,6 +104,22 @@ internal sealed record AppearanceSettings
     }
 
     public bool TrySave(string path) => TryWrite(path, JsonSerializer.SerializeToUtf8Bytes(this, JsonOptions));
+
+    // Dragging must not rewrite user-edited preferences, even if settings.json is incomplete.
+    public static FloatingPosition? LoadPosition(string path)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<FloatingPosition>(File.ReadAllBytes(path));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    public static bool TrySavePosition(string path, FloatingPosition position) =>
+        TryWrite(path, JsonSerializer.SerializeToUtf8Bytes(position, JsonOptions));
 
     private static bool TryWrite(string path, byte[] content)
     {

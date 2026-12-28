@@ -1,10 +1,10 @@
 # Windows Top Bar
 
-面向 Windows 11 的轻量化顶部栏，用 C#、WPF 和 .NET 10 开发，提供快捷启动、窗口切换、连续使用提醒、系统状态、QQ 和微信提醒，以及 Clash Verge 控制。
+面向 Windows 11 的轻量化悬浮窗，用 C#、WPF 和 .NET 10 开发。当前为悬浮窗第一阶段，提供单图标连续使用提醒、拖动和位置记忆。快速启动、应用和系统状态区域暂时隐藏，尚未开放展开、消息图标替换和全屏自动避让。
 
 ## 构建与运行
 
-在 Windows 11 上安装 .NET 10 SDK，然后在仓库根目录构建并启动 Release 版本。重新构建同一分支前，先从顶栏空白处右键退出正在运行的版本。 [下载 .NET 10](https://dotnet.microsoft.com/download/dotnet/10.0)
+在 Windows 11 上安装 .NET 10 SDK，然后在仓库根目录构建并启动 Release 版本。重新构建前，右键单击悬浮图标并选择「退出」。从旧版升级时，请先从原顶栏空白处右键退出，让 Windows 释放预留空间。 [下载 .NET 10](https://dotnet.microsoft.com/download/dotnet/10.0)
 
 ```powershell
 $branch = git branch --show-current
@@ -46,8 +46,22 @@ artifacts/releases/v1.0.1/
 
 ## 使用
 
-- **关闭顶栏**。焦点在顶栏时，Alt+F4 不会退出。顶栏拦截系统关闭命令（`WM_SYSCOMMAND / SC_CLOSE`），同一路径的标准关闭入口也会被拦截；退出请使用顶栏空白处右键菜单「退出」。直接发送 `WM_CLOSE` 的进程管理方式（如 `Process.CloseMainWindow()`）仍可正常关闭顶栏，供构建前退出使用。
-- **顶栏与窗口**。顶栏高 28 DIP，固定在主屏幕顶部。Windows AppBar 注册成功后为顶栏预留工作区空间，正常退出时释放。顶栏从任务栏和 Alt+Tab 列表中隐藏。左键点击空白处可唤回最靠前的最大化窗口，或同时唤回可识别的左右贴靠窗口，焦点落在点击位置对应的一侧。右键点击空白处可调整主题、亚克力和使用提醒，也可打开配置文件目录或退出。
+首次启动时，主屏幕工作区顶部中央会出现一个 36 × 36 DIP 的置顶图标。悬浮窗不预留桌面空间，不显示在任务栏和 Alt+Tab 列表中。当前全屏播放时也可能看到它。
+
+| 操作 | 效果 |
+| --- | --- |
+| 悬停 | 查看本轮使用时间或休息状态 |
+| 左键单击 | 查看使用状态，选择「开始休息」 |
+| 按住左键拖动 | 移到任意显示器。松开后自动调整到工作区内，记住位置 |
+| 右键单击 | 切换主题、亚克力、使用提醒，打开配置文件目录或退出 |
+
+亮屏且已解锁的时间都计入本轮，包括阅读等无需操作键鼠的时段。默认到 60 分钟显示半实心圆，90 分钟起显示琥珀色实心圆。休息中显示暂停标记，5 秒缓冲后的键鼠活动开启新一轮。锁屏、熄屏或睡眠会中断计时。关闭使用提醒时图标仍为空心圆。详见[入口设计](docs/design/central-hub.md)。
+
+Alt+F4 不会退出。请右键选择「退出」，进程管理工具也可以通过 `WM_CLOSE` 正常关闭窗口。
+
+<details>
+<summary>旧版顶栏功能与配置参考（当前版本暂不可用）</summary>
+
 - **快速启动与固定按钮**。左键点击「快速启动 ▾」展开菜单，再点一次收起。根目录第一层的 `.lnk` 和 `.url` 显示在菜单中。应用自动创建英文子目录 `Pinned`，移入快捷方式即固定，移回根目录即取消固定；默认按文件名排序，固定项目可通过 `Pinned/order.json` 自定义顺序，不读取更深的子目录。固定按钮横排在快速启动右侧，每个宽 33 DIP，显示文件名（不含扩展名）的首个字符，英文小写转大写，悬停显示完整名称。右键可选择「打开快速启动目录」或「打开固定目录（Pinned）」。不提供拖动排序或应用内固定管理。
 - **固定区域与刷新**。中央入口和右侧系统区位置保持固定，放不下的完整按钮进入菜单「固定项目」分组；空间恢复后自动返回顶栏，可见的固定项目不在菜单中重复。启动时后台读取，新增、移动、删除、重命名和链接修改会在现有 2 秒刷新周期内合并处理。每次打开菜单立即请求后台重读；根目录与 `Pinned` 读取失败分别显示，再次打开菜单会重试。
 - **启动与切换窗口**。直接指向 `.exe` 的 `.lnk` 在点击时检查进程和窗口，不显示运行阴影，也不定时查询快捷方式对应的进程。未运行时启动；已有可用窗口但不在前台时，恢复并切到前台，效果类似 Alt+Tab；该应用已在前台时，最小化当前窗口。多窗口应用优先处理实际前台窗口，否则选择最近使用的窗口。普通菜单与「固定项目」采用相同行为，菜单以打开前的前台应用为判断依据。没有可用窗口时执行原快捷方式，由应用处理启动或托盘恢复；系统拒绝操作时提示，不因此重复启动，也不设置永久置顶。
@@ -61,7 +75,6 @@ artifacts/releases/v1.0.1/
 - **音频输出**。音量图标悬停显示系统默认多媒体输出设备名称和音量，例如「耳机 (HONOR Earbuds 4)：31%」，静音时显示「设备名称：已静音」。名称沿用 Windows 提供的显示名，设备切换后随现有 2 秒后台刷新更新；名称读取失败时仅显示百分比或「已静音」，不加「音量」前缀。应用单独指定的输出设备不在此处反映。
 - **QQ 和微信**。客户端运行时显示对应图标。点击可唤回窗口，主窗口已在前台时再次点击会调用客户端自己的关闭行为。从托盘唤起使用配置中的快捷键。收到 Windows 任务栏闪动信号后，顶栏图标持续闪动，直到对应客户端的普通窗口切到前台。通过任务栏、快捷键、Alt+Tab 或顶栏唤起均可停止闪动。
 - **Clash Verge**。客户端运行时显示随顶栏主题变色的猫头图标。右下角的圆点表示已保存的 TUN 开关为开启，状态每 2 秒刷新。悬停可查看版本、系统代理、TUN 和当前订阅。左键单击唤出主面板，主面板已在前台时再次单击，会调用客户端自身的关闭行为，将面板关闭到托盘；无单独的双击动作。右键可选择「仪表板」或「TUN」，其中「仪表板」始终用于打开面板，TUN 前的对钩表示已保存的开关为开启，沿用每 2 秒的状态刷新。
-- **中央入口与连续使用提醒**。圆圈固定在主屏幕水平中点。开启提醒后，亮屏且已解锁的时间都计入本轮，包括阅读等无需操作键鼠的时段。默认到 60 分钟显示半实心圆，90 分钟起显示琥珀色实心圆。悬停可查看本轮用时，左键菜单可选「开始休息」。休息中显示暂停标记，5 秒防误触缓冲结束后的键鼠活动开启新一轮。锁屏、熄屏或睡眠会中断计时。关闭提醒时，中央入口显示空心圆，悬停显示「WindowsTopBar」，点击可查看关闭状态。 [中央入口设计](docs/design/central-hub.md)
 
 屏幕较窄或缩放较高时，放不下的 QQ、微信或 Clash Verge 图标及其提醒会暂时隐藏，为中央入口和常驻系统区留出空间。
 
@@ -105,9 +118,13 @@ Pinned/
 
 不加载完整 XAML 界面、属性元素、SVG 或多色图形；颜色和大小由顶栏模板决定，文件中的其他属性不执行。仅在目录加载／变化时后台读取和解析，不增加计时器。仓库提供 [ChatGPT.icon.xaml](assets/shortcut-icons/ChatGPT.icon.xaml) 示例，其几何路径由 [Simple Icons v15.0.0 的 OpenAI 图标](https://github.com/simple-icons/simple-icons/blob/15.0.0/icons/openai.svg) 转换，源项目采用 CC0-1.0；使用时复制到快捷方式旁，无运行时网络请求或新增依赖。
 
+</details>
+
 ## 配置
 
-右键点击顶栏空白处，选择「打开配置文件目录」可打开 `%LOCALAPPDATA%\WindowsTopBar`。应用从其中的 `settings.json` 读取配置。文件缺失时使用默认值，首次通过菜单打开配置目录时会生成默认配置文件。
+右键单击图标，选择「打开配置文件目录」可打开 `%LOCALAPPDATA%\WindowsTopBar`。应用从其中的 `settings.json` 读取配置。文件缺失时使用默认值，首次通过菜单打开配置目录时会生成默认配置文件。
+
+拖动结束后，应用将悬浮窗左上角的桌面像素坐标单独保存到 `position.json`，支持负坐标。位置文件缺失、损坏或坐标已不在任何显示器上时，窗口回到主屏顶部中央。要恢复默认位置，可在退出后将该文件改名，再启动应用。
 
 | 配置项                          | 默认值          | 用途                                  |
 | ---------------------------- | ------------ | ----------------------------------- |
@@ -116,19 +133,13 @@ Pinned/
 | `ShortcutFolder`             | `Shortcuts`  | 快捷方式目录，支持绝对路径和相对于配置文件目录的路径          |
 | `QqOpenShortcut`             | `Ctrl+Alt+X` | 从托盘唤起 QQ                            |
 | `WeChatOpenShortcut`         | `Ctrl+Alt+W` | 从托盘唤起微信                             |
-| `UsageReminderEnabled`       | `true`       | 启用连续计时和图标提醒，可从顶栏空白处右键切换             |
+| `UsageReminderEnabled`       | `true`       | 启用连续计时和图标提醒，可右键单击图标切换 |
 | `UsageReminderFirstMinutes`  | `60`         | 首次提醒的累计分钟数                          |
 | `UsageReminderSecondMinutes` | `90`         | 再次提醒的累计分钟数，需大于首次                    |
 
-右键菜单中的主题、亚克力和使用提醒改动会立即保存。浅色主题为暖灰底和深灰字，深色主题为炭灰底和浅灰字。开启亚克力时会轻微采样并混合栏下颜色，原生亚克力可用时叠加系统材质。关闭亚克力后使用实色，高对比度模式使用系统颜色。
+右键菜单中的主题、亚克力和使用提醒改动会立即保存。系统允许时使用原生圆角和亚克力。关闭亚克力或无法启用时使用实色，高对比度模式使用系统颜色。
 
-手动编辑 `ShortcutFolder` 后，下次打开快速启动菜单时切换目录并重新监听。QQ 和微信的快捷键应与各客户端的唤起设置一致，保存后下次从托盘唤起时读取。格式无效的组合会被跳过。
-
-关闭使用提醒会结束本轮计时，重新开启后从零开始。手动修改提醒时点后，重启顶栏即可使用新值。无效时点回退至默认的 60 和 90 分钟。
-
-### Clash Verge 快捷键
-
-在 Clash Verge 中开启全局快捷键，为「开启／关闭 TUN 模式」绑定一个组合键，例如 `Ctrl+Alt+Shift+F9`。顶栏会直接读取已保存的绑定，点击右键菜单的「TUN」时发送该快捷键。
+关闭使用提醒会结束本轮计时，重新开启后从零开始。手动修改提醒时点后，重启应用即可使用新值。无效时点回退至默认的 60 和 90 分钟。快捷方式及聊天客户端配置保留，第一阶段不会启动这些功能。
 
 ## 登录自启
 
@@ -137,7 +148,7 @@ Pinned/
 1. 在「常规」中选择「只在用户登录时运行」，使用普通权限。
 2. 在「触发器」中选择当前账户「登录时」，延迟留空。
 3. 在「操作」中选择「启动程序」，指向 Release 目录的 `WindowsTopBar.exe`。
-4. 在「设置」中关闭运行时限，让顶栏保持运行。
+4. 在「设置」中关闭运行时限，让悬浮窗保持运行。
 
 可在「任务计划程序库」中禁用任务来关闭登录自启。
 
@@ -147,6 +158,9 @@ Pinned/
 
 ```powershell
 $dll = (Resolve-Path "artifacts/$(git branch --show-current)/bin/WindowsTopBar/release/WindowsTopBar.dll").Path
+dotnet run --artifacts-path artifacts/verification/FloatingPositionChecks --file tests/FloatingPositionChecks.cs -- $dll
+dotnet run --artifacts-path artifacts/verification/UsageReminderChecks --file tests/UsageReminderChecks.cs -- $dll
+dotnet run --artifacts-path artifacts/verification/SettingsChecks --file tests/SettingsChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/ClashDashboardChecks --file tests/ClashDashboardChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/MenuDismissalChecks --file tests/MenuDismissalChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/ShortcutSelectionChecks --file tests/ShortcutSelectionChecks.cs -- $dll
@@ -166,7 +180,9 @@ dotnet run --artifacts-path artifacts/verification/BatteryRemainingTimeChecks --
 
 `BatteryRemainingTimeChecks` 用模拟电源数据检查时长格式和接电、充电、未知状态的降级，不调用电源接口或操作桌面。
 
-以下完整回归包含桌面交互检查，由用户按需运行，代理不批量执行。
+悬浮窗需要在实际桌面手动验证。检查最大化窗口是否使用整个工作区，单击和右键是否打开不同菜单，拖动后是否误开菜单，跨屏拖动后能否在重启时恢复位置，以及显示器断开后是否仍能看到图标。
+
+以下完整回归包含旧版模块和桌面交互检查，由用户按需运行，代理不批量执行。
 
 快捷方式检查覆盖目录分组、移动／重命名／删除、目录切换、异常恢复、缓存、首字图标、溢出与恢复、精确进程路径和窗口恢复。交互式检查会短暂显示测试窗口，需要已解锁的 Windows 桌面；Windows 拒绝焦点切换时验证正常降级。最终手动确认未启动时启动、后台／最小化时切到前台、已在前台时最小化，以及菜单和多窗口行为。
 
@@ -174,7 +190,7 @@ dotnet run --artifacts-path artifacts/verification/BatteryRemainingTimeChecks --
 $branch = git branch --show-current
 $dll = (Resolve-Path "artifacts/$branch/bin/WindowsTopBar/release/WindowsTopBar.dll").Path
 $checks = @(
-    "CentralHubChecks", "ClashVergeChecks", "MessengerAttentionChecks",
+    "FloatingPositionChecks", "CentralHubChecks", "ClashVergeChecks", "MessengerAttentionChecks",
     "PinnedShortcutChecks", "ShortcutSelectionChecks", "ShortcutIconChecks", "PinnedShortcutOrderChecks",
     "SettingsChecks", "UsageReminderChecks", "WindowSelectionChecks"
 )
@@ -191,8 +207,8 @@ WindowsTopBar.slnx                       解决方案
 src/WindowsTopBar/
   WindowsTopBar.csproj                   WPF 应用项目
   App.xaml / App.xaml.cs                 应用入口和启动窗口配置
-  MainWindow.xaml / MainWindow.xaml.cs   顶栏布局、时钟与窗口生命周期
-  AppBar.cs                              Windows 停靠、工作区管理与窗口切换
+  MainWindow.xaml / MainWindow.xaml.cs   悬浮窗布局、鼠标交互与窗口生命周期
+  FloatingWindow.cs                      显示器定位、工作区边界和窗口样式
   AppStatusPanel.cs                      右侧动态应用图标的排列与溢出处理
   AppearanceSettings.cs                  本地配置读取与保存
   ShortcutDirectory.cs                   快捷方式目录与启动
@@ -207,8 +223,7 @@ src/WindowsTopBar/
   SystemShortcuts.cs                     快速设置和快捷键调用
   SystemStatus.cs / AudioStatus.cs       输入法、网络、电池和音量状态
   UsageReminder.cs / UsageSystemEvents.cs  连续使用计时与 Windows 会话、电源事件
-  WindowBackdrop.cs                      Windows 原生桌面亚克力
-  ScreenColorSampler.cs                  栏底染色用的屏幕窄带取色
+  WindowBackdrop.cs                      Windows 原生圆角和桌面亚克力
   app.manifest                           DPI 感知与运行权限
 tests/                                   中央布局、计时、配置、消息提醒与窗口回归检查
 docs/design/central-hub.md               中央入口的设计与验证要点

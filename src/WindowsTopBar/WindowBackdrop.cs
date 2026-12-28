@@ -7,6 +7,8 @@ namespace WindowsTopBar;
 internal static class WindowBackdrop
 {
     private const int UseImmersiveDarkMode = 20;
+    private const int WindowCornerPreference = 33;
+    private const int RoundCorners = 2;
     private const int SystemBackdropType = 38;
     private const int NoBackdrop = 1;
     private const int DesktopAcrylic = 3;
@@ -19,6 +21,11 @@ internal static class WindowBackdrop
         }
 
         var hwnd = source.Handle;
+        // Leave the system shape in place if DWM cannot round this window.
+        if (!SetAttribute(hwnd, WindowCornerPreference, RoundCorners))
+        {
+            System.Diagnostics.Trace.TraceWarning("Could not request rounded window corners.");
+        }
         if (enabled)
         {
             int darkMode = dark ? 1 : 0;

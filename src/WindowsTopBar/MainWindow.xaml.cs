@@ -18,6 +18,9 @@ public partial class MainWindow : Window
 {
     private const int WmTimeChange = 0x001E;
     private const int WmSettingChange = 0x001A;
+    private const int SpiSetWorkArea = 0x002F;
+    private const int WmDisplayChange = 0x007E;
+    private const int WmDpiChanged = 0x02E0;
     private const int WmMouseActivate = 0x0021;
     private const int WmSysCommand = 0x0112;
     private const int ScClose = 0xF060;
@@ -25,7 +28,6 @@ public partial class MainWindow : Window
     private const int WmThemeChanged = 0x031A;
     private const int WmDwmCompositionChanged = 0x031E;
     private const byte AcrylicTintOpacity = 180;
-    private const double EdgeTintStrength = 0.12;
     private const string PersonalizeKey = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
     private static readonly Color LightBackground = Color.FromRgb(241, 239, 235);
     private static readonly Color DarkBackground = Color.FromRgb(38, 39, 41);
@@ -53,15 +55,12 @@ public partial class MainWindow : Window
     {
         Interval = TimeSpan.FromSeconds(2)
     };
-    private readonly DispatcherTimer _tintTimer = new(DispatcherPriority.Background)
-    {
-        Interval = TimeSpan.FromSeconds(1)
-    };
     private HwndSource? _source;
-    private AppBar? _appBar;
+    private FloatingWindow? _floatingWindow;
+    private Point _pressPoint;
+    private bool _dragging;
+    private DispatcherOperation? _pendingPosition;
     private DispatcherOperation? _pendingAppearance;
-    private GradientStop? _acrylicEdge;
-    private Color _acrylicTint;
     private AppearanceSettings _settings;
     private bool _statusRefreshPending;
     private bool _inputRefreshPending;
@@ -83,13 +82,19 @@ public partial class MainWindow : Window
         _settings = AppearanceSettings.Load(AppearanceSettings.FilePath);
         UpdateThemeMenu();
         _clock.Tick += RefreshClock;
-        _tintTimer.Tick += RefreshEdgeTint;
         _statusTimer.Tick += RefreshStatus;
         _inputTimer.Tick += RefreshInputIndicator;
         Loaded += (_, _) =>
         {
-            _inputTimer.Start();
-            RefreshInputIndicator(this, EventArgs.Empty);
+            if (BarLayout.IsVisible && _source is not null)
+            {
+                _messengers.ForegroundWindowChanged += OnMessengerForegroundChanged;
+                _messengers.Register(_source.Handle);
+                _shortcutApplications.RememberForeground(_messengers.InteractionForegroundWindow);
+                RefreshClock(this, EventArgs.Empty);
+                _inputTimer.Start();
+                RefreshInputIndicator(this, EventArgs.Empty);
+            }
             _statusTimer.Start();
             RefreshStatus(this, EventArgs.Empty);
         };
@@ -99,7 +104,6 @@ public partial class MainWindow : Window
     {
         base.OnSourceInitialized(e);
 
-        RefreshClock(this, EventArgs.Empty);
         _source = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
         if (_source is null)
         {
@@ -109,12 +113,7 @@ public partial class MainWindow : Window
         _source.AddHook(OnWindowMessage);
         _usageSystemEvents = new UsageSystemEvents(_source.Handle);
         _usageReminder.SetEnabled(_settings.UsageReminderEnabled, UsageSystemEvents.AwakeMilliseconds);
-        _messengers.ForegroundWindowChanged += OnMessengerForegroundChanged;
-        _messengers.Register(_source.Handle);
-        _shortcutApplications.RememberForeground(_messengers.InteractionForegroundWindow);
-        _appBar = new AppBar(_source, Height);
-        _appBar.CenterOffsetChanged += ApplyCentralHubOffset;
-        _appBar.Start();
+        _floatingWindow = new FloatingWindow(_source.Handle);
         RefreshAppearance();
     }
 
@@ -145,16 +144,10 @@ public partial class MainWindow : Window
         _inputTimer.Tick -= RefreshInputIndicator;
         _clock.Stop();
         _clock.Tick -= RefreshClock;
-        _tintTimer.Stop();
-        _tintTimer.Tick -= RefreshEdgeTint;
+        _pendingPosition?.Abort();
         _pendingAppearance?.Abort();
         _messengers.ForegroundWindowChanged -= OnMessengerForegroundChanged;
         _messengers.Dispose();
-        if (_appBar is not null)
-        {
-            _appBar.CenterOffsetChanged -= ApplyCentralHubOffset;
-            _appBar.Dispose();
-        }
         _source?.RemoveHook(OnWindowMessage);
     }
 
@@ -181,51 +174,9 @@ public partial class MainWindow : Window
             : Color.FromRgb(148, 99, 30));
         ClashVergeTunDot.Stroke = highContrast ? SystemColors.WindowBrush : FrozenBrush(background);
 
-        if (useTint)
-        {
-            // Keep the local tint active when Windows uses a solid backdrop.
-            background.A = nativeAcrylic ? AcrylicTintOpacity : (byte)255;
-            _acrylicTint = background;
-            _acrylicEdge = new GradientStop(background, 1);
-            var tint = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
-            tint.GradientStops.Add(new GradientStop(background, 0.35));
-            tint.GradientStops.Add(_acrylicEdge);
-            Background = tint;
-            RefreshEdgeTint(this, EventArgs.Empty);
-            _tintTimer.Start();
-            return;
-        }
-
-        _tintTimer.Stop();
-        _acrylicEdge = null;
+        if (nativeAcrylic) background.A = AcrylicTintOpacity;
         Background = highContrast ? SystemColors.WindowBrush : FrozenBrush(background);
     }
-
-    private void RefreshEdgeTint(object? sender, EventArgs e)
-    {
-        if (_source is null || _acrylicEdge is null || !IsVisible)
-        {
-            return;
-        }
-
-        // AppBar reserves its own area, so maximized windows start below the native backdrop.
-        var sample = ScreenColorSampler.GetAverageColorBelow(_source.Handle);
-        var tint = _acrylicTint;
-        if (sample is Color color)
-        {
-            tint.R = BlendChannel(tint.R, color.R);
-            tint.G = BlendChannel(tint.G, color.G);
-            tint.B = BlendChannel(tint.B, color.B);
-        }
-
-        if (tint != _acrylicEdge.Color)
-        {
-            _acrylicEdge.Color = tint;
-        }
-    }
-
-    private static byte BlendChannel(byte baseValue, byte sampledValue) =>
-        (byte)Math.Round(baseValue + (sampledValue - baseValue) * EdgeTintStrength);
 
     private static SolidColorBrush FrozenBrush(Color color)
     {
@@ -262,12 +213,24 @@ public partial class MainWindow : Window
             UpdateUsageReminder(now);
         }
 
-        if (message == WmTimeChange || (message == UsageSystemEvents.WmPowerBroadcast && wParam == UsageSystemEvents.PbtApmResumeAutomatic))
+        if (!_closing && (message is WmDisplayChange or WmDpiChanged ||
+            (message == WmSettingChange && wParam == SpiSetWorkArea)))
+        {
+            // Recheck the physical bounds once WPF has applied the new monitor's DPI.
+            _pendingPosition ??= Dispatcher.InvokeAsync(() =>
+            {
+                _pendingPosition = null;
+                if (!_dragging) _floatingWindow?.RestorePosition();
+            }, DispatcherPriority.Loaded);
+        }
+
+        if (BarLayout.IsVisible && (message == WmTimeChange ||
+            (message == UsageSystemEvents.WmPowerBroadcast && wParam == UsageSystemEvents.PbtApmResumeAutomatic)))
         {
             RefreshClock(this, EventArgs.Empty);
         }
 
-        if (message is WmSettingChange or WmThemeChanged or WmDwmCompositionChanged)
+        if (!_closing && message is WmSettingChange or WmThemeChanged or WmDwmCompositionChanged)
         {
             _pendingAppearance ??= Dispatcher.InvokeAsync(() =>
             {
@@ -282,6 +245,7 @@ public partial class MainWindow : Window
     private async void RefreshStatus(object? sender, EventArgs e)
     {
         RefreshUsageReminder();
+        if (!BarLayout.IsVisible) return;
         if (_shortcutRead.IsCompleted) _shortcutRead = RefreshShortcutsAsync();
         if (_statusRefreshPending)
         {
@@ -444,19 +408,45 @@ public partial class MainWindow : Window
     }
 
     private void BarBackground_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) =>
-        _appBar?.ActivateWindowBelow((int)PointToScreen(e.GetPosition(this)).X);
+        _floatingWindow?.ActivateWindowBelow((int)PointToScreen(e.GetPosition(this)).X);
 
-    private void ApplyCentralHubOffset(double offset)
+    private void CentralHub_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e) =>
+        _pressPoint = e.GetPosition(this);
+
+    private void CentralHub_PreviewMouseMove(object sender, MouseEventArgs e)
     {
-        CentralHubOffset.X = offset;
-        ReserveCentralHubSpace();
+        if (_dragging || !CentralHubButton.IsMouseCaptured || e.LeftButton != MouseButtonState.Pressed)
+            return;
+
+        var delta = e.GetPosition(this) - _pressPoint;
+        if (!ExceedsDragThreshold(delta, SystemParameters.MinimumHorizontalDragDistance,
+            SystemParameters.MinimumVerticalDragDistance))
+            return;
+
+        // Cancel the pending button click before Windows enters its modal move loop.
+        e.Handled = true;
+        _dragging = true;
+        try
+        {
+            CentralHubButton.ReleaseMouseCapture();
+            if (Mouse.LeftButton != MouseButtonState.Pressed) return;
+            DragMove();
+            if (!_closing) _floatingWindow?.FinishDrag();
+        }
+        finally
+        {
+            _dragging = false;
+        }
     }
+
+    internal static bool ExceedsDragThreshold(Vector delta, double horizontal, double vertical) =>
+        Math.Abs(delta.X) >= horizontal || Math.Abs(delta.Y) >= vertical;
 
     private void BarLayout_SizeChanged(object sender, SizeChangedEventArgs e) => ReserveCentralHubSpace();
 
     private void ReserveCentralHubSpace()
     {
-        var buttonRight = (BarLayout.ActualWidth + CentralHubButton.Width) / 2 + CentralHubOffset.X;
+        var buttonRight = (BarLayout.ActualWidth + CentralHubButton.Width) / 2;
         AppStatusArea.ReserveLeft(Math.Max(0, buttonRight - ShortcutsButton.Width));
         var space = buttonRight - CentralHubButton.Width - ShortcutsButton.Width;
         _visiblePins = Math.Min(_shortcuts.Pinned.Length,
@@ -832,6 +822,7 @@ public partial class MainWindow : Window
 
     private void CentralHub_Click(object sender, RoutedEventArgs e)
     {
+        if (_dragging) return;
         CentralHubMenu.PlacementTarget = CentralHubButton;
         CentralHubMenu.IsOpen = true;
     }
@@ -881,7 +872,7 @@ public partial class MainWindow : Window
         if (!updated.TrySave(AppearanceSettings.FilePath))
         {
             UpdateThemeMenu();
-            MessageBox.Show(this, "无法保存顶栏配置，已恢复之前的选项。", "Windows Top Bar",
+            MessageBox.Show(this, "无法保存悬浮窗配置，已恢复之前的选项。", "Windows Top Bar",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }

@@ -1,27 +1,27 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Windows.Interop;
-using System.Windows.Threading;
+using System.Text.Json.Serialization;
 
 namespace WindowsTopBar;
 
-internal sealed class AppBar : IDisposable
+// The top-left corner is in physical desktop pixels, including negative monitor coordinates.
+[StructLayout(LayoutKind.Sequential)]
+internal readonly record struct FloatingPosition([property: JsonRequired] int X, [property: JsonRequired] int Y)
 {
-    private const uint AbmNew = 0;
-    private const uint AbmRemove = 1;
-    private const uint AbmQueryPos = 2;
-    private const uint AbmSetPos = 3;
-    private const uint AbmActivate = 6;
-    private const uint AbmWindowPosChanged = 9;
-    private const uint AbeTop = 1;
+    public static FloatingPosition Place(FloatingPosition? saved, int width, int height,
+        int left, int top, int right, int bottom)
+    {
+        var x = saved?.X ?? left + (right - left - width) / 2;
+        var y = saved?.Y ?? top;
+        return new(Math.Clamp(x, left, Math.Max(left, right - width)),
+            Math.Clamp(y, top, Math.Max(top, bottom - height)));
+    }
+}
 
-    private const int AbnPosChanged = 1;
-    private const int AbnFullscreenApp = 2;
-    private const int WmActivate = 0x0006;
-    private const int WmWindowPosChanged = 0x0047;
-    private const int WmDisplayChange = 0x007E;
-    private const int WmDpiChanged = 0x02E0;
+internal sealed class FloatingWindow
+{
     private const uint MonitorDefaultToPrimary = 1;
+    private const uint MonitorDefaultToNearest = 2;
     private const int DwmExtendedFrameBounds = 9;
     private const int DwmCloaked = 14;
     private const int SnapEdgeToleranceDip = 16;
@@ -36,48 +36,61 @@ internal sealed class AppBar : IDisposable
     private const uint SwpNoActivate = 0x0010;
     private const uint SwpFrameChanged = 0x0020;
     private const uint SwpAsyncWindowPos = 0x4000;
-    private static readonly nint HwndTopmost = -1;
-    private static readonly nint HwndNotTopmost = -2;
-    private static readonly nint HwndBottom = 1;
     private static readonly IsWindowArrangedCallback? IsWindowArranged = LoadIsWindowArranged();
 
-    private readonly HwndSource _source;
     private readonly nint _handle;
-    private readonly double _height;
-    private uint _callbackMessage;
-    private DispatcherOperation? _pendingPosition;
-    private Rect? _requestedBounds;
-    private Rect _approvedBounds;
-    private bool _registered;
-    private double _centerOffset;
+    private FloatingPosition? _position;
 
-    public event Action<double>? CenterOffsetChanged;
-
-    public AppBar(HwndSource source, double height)
+    public FloatingWindow(nint handle)
     {
-        _source = source;
-        _handle = source.Handle;
-        _height = height;
+        _handle = handle;
+        ApplyToolWindowStyle();
+        _position = AppearanceSettings.LoadPosition(AppearanceSettings.PositionPath);
+        RestorePosition();
     }
 
-    public void Start()
+    public void RestorePosition() => PlaceWindow(afterDrag: false);
+
+    public void FinishDrag()
     {
-        ApplyToolWindowStyle();
-        _source.AddHook(OnWindowMessage);
-        _callbackMessage = RegisterWindowMessageW("WindowsTopBar.AppBar");
-        var data = CreateData();
-        data.CallbackMessage = _callbackMessage;
-        _registered = _callbackMessage != 0 && SHAppBarMessage(AbmNew, ref data) != 0;
-        if (!_registered)
+        if (PlaceWindow(afterDrag: true) is { } position && position != _position)
         {
-            Trace.TraceWarning("Could not register the Windows AppBar.");
+            _position = position;
+            AppearanceSettings.TrySavePosition(AppearanceSettings.PositionPath, position);
+        }
+    }
+
+    private FloatingPosition? PlaceWindow(bool afterDrag)
+    {
+        // On drop, use the screen containing most of the window. When restoring, a
+        // disconnected screen falls back to the primary display without changing the file.
+        var monitor = afterDrag
+            ? MonitorFromWindow(_handle, MonitorDefaultToNearest)
+            : MonitorFromPoint(_position ?? default, 0);
+        var desired = _position;
+        if (monitor == 0)
+        {
+            monitor = MonitorFromPoint(default, MonitorDefaultToPrimary);
+            desired = null;
         }
 
-        UpdatePosition();
-        if (_registered)
+        var info = new MonitorInfo { Size = (uint)Marshal.SizeOf<MonitorInfo>() };
+        if (monitor == 0 || !GetMonitorInfoW(monitor, ref info) || !GetWindowRect(_handle, out var current))
         {
-            SetZOrder(HwndTopmost);
+            Trace.TraceWarning("Could not determine the floating window or monitor bounds.");
+            return null;
         }
+
+        var area = info.WorkArea;
+        var origin = new FloatingPosition(current.Left, current.Top);
+        var target = FloatingPosition.Place(afterDrag ? origin : desired,
+            current.Right - current.Left, current.Bottom - current.Top, area.Left, area.Top, area.Right, area.Bottom);
+        if (target != origin && !SetWindowPos(_handle, 0, target.X, target.Y, 0, 0, SwpNoSize | SwpNoActivate | SwpNoZOrder))
+        {
+            Trace.TraceWarning("Could not move the floating window.");
+            return null;
+        }
+        return target;
     }
 
     private void ApplyToolWindowStyle()
@@ -85,7 +98,7 @@ internal sealed class AppBar : IDisposable
         var style = GetWindowLongW(_handle, GwlExStyle);
         if (style == 0 && Marshal.GetLastPInvokeError() != 0)
         {
-            Trace.TraceWarning("Could not read the top bar window style.");
+            Trace.TraceWarning("Could not read the floating window style.");
             return;
         }
 
@@ -93,16 +106,8 @@ internal sealed class AppBar : IDisposable
         if ((SetWindowLongW(_handle, GwlExStyle, toolStyle) == 0 && Marshal.GetLastPInvokeError() != 0) ||
             !SetWindowPos(_handle, 0, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate | SwpFrameChanged))
         {
-            Trace.TraceWarning("Could not apply the top bar tool window style.");
+            Trace.TraceWarning("Could not apply the floating tool window style.");
         }
-    }
-
-    public void Dispose()
-    {
-        _source.RemoveHook(OnWindowMessage);
-        _pendingPosition?.Abort();
-        _pendingPosition = null;
-        Unregister();
     }
 
     public void ActivateWindowBelow(int screenX)
@@ -214,164 +219,6 @@ internal sealed class AppBar : IDisposable
             : null;
     }
 
-    private void Unregister()
-    {
-        if (_registered)
-        {
-            _registered = false;
-            _requestedBounds = null;
-            var data = CreateData();
-            if (SHAppBarMessage(AbmRemove, ref data) == 0)
-            {
-                Trace.TraceWarning("Could not unregister the Windows AppBar.");
-            }
-        }
-    }
-
-    private nint OnWindowMessage(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
-    {
-        if (_registered && message == _callbackMessage)
-        {
-            if (wParam == AbnPosChanged)
-            {
-                QueuePositionUpdate();
-            }
-            else if (wParam == AbnFullscreenApp)
-            {
-                SetZOrder(lParam != 0 ? HwndBottom : HwndTopmost);
-            }
-        }
-        else if (message is WmDisplayChange or WmDpiChanged)
-        {
-            QueuePositionUpdate();
-        }
-        else if (_registered && (message is WmActivate or WmWindowPosChanged))
-        {
-            var data = CreateData();
-            SHAppBarMessage(message == WmActivate ? AbmActivate : AbmWindowPosChanged, ref data);
-        }
-
-        return 0;
-    }
-
-    private void QueuePositionUpdate()
-    {
-        _pendingPosition ??= _source.Dispatcher.InvokeAsync(() =>
-        {
-            _pendingPosition = null;
-            UpdatePosition();
-        }, DispatcherPriority.Normal);
-    }
-
-    private void UpdatePosition()
-    {
-        // The origin belongs to the primary display in the virtual desktop.
-        var monitor = MonitorFromPoint(default, MonitorDefaultToPrimary);
-        var info = new MonitorInfo { Size = (uint)Marshal.SizeOf<MonitorInfo>() };
-        var dpi = GetDpiForWindow(_handle);
-        if (monitor == 0 || dpi == 0 || !GetMonitorInfoW(monitor, ref info))
-        {
-            Trace.TraceWarning("Could not determine the primary display bounds or DPI.");
-            FallBack();
-            return;
-        }
-
-        var heightInPixels = (int)Math.Round(_height * dpi / 96);
-        if (_registered)
-        {
-            var data = CreateData();
-            data.Edge = AbeTop;
-            data.Bounds = info.Monitor with { Bottom = info.Monitor.Top + heightInPixels };
-            if (SHAppBarMessage(AbmQueryPos, ref data) != 0)
-            {
-                data.Bounds.Bottom = data.Bounds.Top + heightInPixels;
-                if (ReserveBounds(ref data) && MoveTo(_approvedBounds, info.Monitor, dpi))
-                {
-                    return;
-                }
-            }
-
-            Trace.TraceWarning("Could not position the Windows AppBar. Using the existing work area.");
-            FallBack();
-            if (!GetMonitorInfoW(monitor, ref info))
-            {
-                return;
-            }
-        }
-
-        MoveTo(info.WorkArea with { Bottom = info.WorkArea.Top + heightInPixels }, info.Monitor, dpi);
-    }
-
-    private bool ReserveBounds(ref AppBarData data)
-    {
-        // ABM_SETPOS can generate another position notification.
-        if (_requestedBounds == data.Bounds)
-        {
-            return true;
-        }
-
-        var requested = data.Bounds;
-        if (SHAppBarMessage(AbmSetPos, ref data) == 0)
-        {
-            return false;
-        }
-
-        _requestedBounds = requested;
-        _approvedBounds = data.Bounds;
-        return true;
-    }
-
-    private void FallBack()
-    {
-        if (_registered)
-        {
-            Unregister();
-            SetZOrder(HwndNotTopmost);
-        }
-    }
-
-    private bool MoveTo(Rect bounds, Rect display, uint dpi)
-    {
-        var alreadyPositioned = GetWindowRect(_handle, out var current) && current == bounds;
-        if (!alreadyPositioned && !SetWindowPos(_handle, 0, bounds.Left, bounds.Top,
-                bounds.Right - bounds.Left, bounds.Bottom - bounds.Top, SwpNoActivate | SwpNoZOrder))
-        {
-            Trace.TraceWarning("Could not move the top bar window.");
-            return false;
-        }
-
-        // The shell can trim one side of the bar. Keep the hub aligned to the display midpoint.
-        var offset = ((display.Left - bounds.Left) + (display.Right - bounds.Right)) * 48.0 / dpi;
-        if (offset != _centerOffset)
-        {
-            _centerOffset = offset;
-            CenterOffsetChanged?.Invoke(offset);
-        }
-
-        return true;
-    }
-
-    private void SetZOrder(nint after)
-    {
-        if (!SetWindowPos(_handle, after, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate))
-        {
-            Trace.TraceWarning("Could not change the AppBar window order.");
-        }
-    }
-
-    private AppBarData CreateData() => new() { Size = (uint)Marshal.SizeOf<AppBarData>(), Window = _handle };
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct AppBarData
-    {
-        public uint Size;
-        public nint Window;
-        public uint CallbackMessage;
-        public uint Edge;
-        public Rect Bounds;
-        public nint Parameter;
-    }
-
     [StructLayout(LayoutKind.Sequential)]
     private record struct Rect(int Left, int Top, int Right, int Bottom);
 
@@ -379,13 +226,6 @@ internal sealed class AppBar : IDisposable
 
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]
     private delegate int IsWindowArrangedCallback(nint hwnd);
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct Point
-    {
-        public int X;
-        public int Y;
-    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct MonitorInfo
@@ -396,17 +236,11 @@ internal sealed class AppBar : IDisposable
         public uint Flags;
     }
 
-    [DllImport("shell32.dll", ExactSpelling = true)]
-    private static extern nuint SHAppBarMessage(uint message, ref AppBarData data);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-    private static extern uint RegisterWindowMessageW(string name);
-
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern uint GetDpiForWindow(nint hwnd);
 
     [DllImport("user32.dll", ExactSpelling = true)]
-    private static extern nint MonitorFromPoint(Point point, uint flags);
+    private static extern nint MonitorFromPoint(FloatingPosition point, uint flags);
 
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern nint MonitorFromWindow(nint hwnd, uint flags);
