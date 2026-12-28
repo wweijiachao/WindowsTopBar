@@ -50,13 +50,15 @@ artifacts/releases/v1.0.1/
 
 | 操作 | 效果 |
 | --- | --- |
-| 鼠标移到主图标上 | 显示三角按钮，并提示本轮使用时间或休息状态 |
+| 鼠标移到主图标上 | 显示三角按钮，并提示聊天应用、使用时间或休息状态 |
 | 单击三角 | 展开或收起，展开后移开鼠标仍保持展开 |
-| 左键单击主图标 | 查看使用状态，选择「开始休息」 |
+| 左键单击主图标 | 显示 QQ 或微信提醒时唤回对应应用。显示计时图标时查看使用状态或选择「开始休息」 |
 | 按住左键拖动 | 从图标、三角或展开区域拖动整个组件，松开后记住主图标的位置 |
 | 右键单击主图标 | 切换主题、半透明背景、使用提醒，打开配置文件目录或退出 |
 
-亮屏且已解锁的时间都计入本轮，包括阅读等无需操作键鼠的时段。默认到 60 分钟显示半实心圆，90 分钟起显示琥珀色实心圆。休息中显示暂停标记，5 秒缓冲后的键鼠活动开启新一轮。锁屏、熄屏或睡眠会中断计时。关闭使用提醒时图标仍为空心圆。详见[入口设计](docs/design/central-hub.md)。
+收起时，QQ 或微信触发 Windows 任务栏闪动后，主图标换成对应应用。两者都有提醒时优先显示最近一次。切到该应用或退出客户端后，显示另一条提醒或恢复计时图标。提醒仅依赖系统闪动信号，不读取聊天内容或未读数。客户端没有触发闪动时，图标不会切换。
+
+亮屏且已解锁的时间都计入本轮，包括阅读等无需操作键鼠的时段。默认到 60 分钟显示半实心圆，90 分钟起显示琥珀色实心圆。休息中显示暂停标记，5 秒缓冲后的键鼠活动开启新一轮。锁屏、熄屏或睡眠会中断计时。关闭使用提醒时计时图标为空心圆，聊天提醒仍然生效。详见[入口设计](docs/design/central-hub.md)。
 
 Alt+F4 不会退出。请右键选择「退出」，进程管理工具也可以通过 `WM_CLOSE` 正常关闭窗口。
 
@@ -75,7 +77,7 @@ Alt+F4 不会退出。请右键选择「退出」，进程管理工具也可以�
 - **时间与系统状态**。时间区域悬停约 500 毫秒会显示当天日期和星期。输入法每 300 毫秒刷新，中文输入法内的中英文模式分别显示「中」和「英」，读取失败时保留上次状态。Wi-Fi、音量和电池每 2 秒刷新，共用一个快速设置按钮，各自显示悬停提示。能读取时，Wi-Fi 显示已连接网络的 SSID。电池图标旁显示百分比，无电池时隐藏该项。识别到系统快速设置面板后，优先放在悬浮窗下方，下方不足时尝试上方，两侧都放不下时保留系统位置。
 - **电池剩余时间**。使用电池供电且系统提供有效估算时，电池悬停提示显示「电池 65% · 预计剩余 3 小时 20 分钟」。不足一分钟显示「不足 1 分钟」，不显示秒数；接通电源、充电、电源状态不明或估算不可用时省略剩余时间。直接使用 Windows 估算并沿用 2 秒状态刷新，不自行预测或倒计时，数值可能随负载变化。
 - **音频输出**。音量图标悬停显示系统默认多媒体输出设备名称和音量，例如「耳机 (HONOR Earbuds 4)：31%」，静音时显示「设备名称：已静音」。名称沿用 Windows 提供的显示名，设备切换后随现有 2 秒后台刷新更新；名称读取失败时仅显示百分比或「已静音」，不加「音量」前缀。应用单独指定的输出设备不在此处反映。
-- **QQ 和微信**。展开时显示已运行客户端的图标。点击可唤回窗口，主窗口已在前台时再次点击会调用客户端自己的关闭行为。从托盘唤起使用配置中的快捷键。展开期间收到 Windows 任务栏闪动信号后，相应图标闪动，切到对应应用或收起悬浮窗时停止。当前收起状态只显示使用时间提醒。
+- **QQ 和微信**。展开时主图标显示计时状态，已运行的客户端各自显示图标，有提醒的图标持续闪动。展开和收起均保留提醒。点击可唤回窗口，主窗口已在前台时再次点击会调用客户端自己的关闭行为。从托盘唤起使用配置中的快捷键。
 - **Clash Verge**。客户端运行时显示随顶栏主题变色的猫头图标。右下角的圆点表示已保存的 TUN 开关为开启，状态每 2 秒刷新。悬停可查看版本、系统代理、TUN 和当前订阅。左键单击唤出主面板，主面板已在前台时再次单击，会调用客户端自身的关闭行为，将面板关闭到托盘；无单独的双击动作。右键可选择「仪表板」或「TUN」，其中「仪表板」始终用于打开面板，TUN 前的对钩表示已保存的开关为开启，沿用每 2 秒的状态刷新。
 
 如果两侧都放不下常驻按钮，展开区域会临时向屏幕内侧平移。工作区仍然太窄时只缩放功能区。收起后主图标回到原位，重启后默认收起。
@@ -164,6 +166,7 @@ dotnet run --artifacts-path artifacts/verification/FloatingPositionChecks --file
 dotnet run --artifacts-path artifacts/verification/UsageReminderChecks --file tests/UsageReminderChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/SettingsChecks --file tests/SettingsChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/ClashDashboardChecks --file tests/ClashDashboardChecks.cs -- $dll
+dotnet run --artifacts-path artifacts/verification/MessengerReminderChecks --file tests/MessengerReminderChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/MenuDismissalChecks --file tests/MenuDismissalChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/ShortcutSelectionChecks --file tests/ShortcutSelectionChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/ShortcutIconChecks --file tests/ShortcutIconChecks.cs -- $dll
@@ -220,6 +223,7 @@ src/WindowsTopBar/
   ShellShortcut.cs                       目录变化时在后台 STA 解析 .lnk 的目标
   ShortcutApplications.cs                运行状态、最近窗口和启动／激活协调
   ShortcutWindows.cs                     公开 Win32 进程查询、窗口枚举和恢复
+  MessengerReminders.cs                  聊天提醒优先级和独立清除
   MessengerWindows.cs                    QQ、微信窗口操作和系统事件
   ClashVergeTray.cs / ClashVergeSettings.cs  Clash Verge 状态与菜单操作
   SystemShortcuts.cs                     快速设置和快捷键调用

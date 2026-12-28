@@ -92,13 +92,38 @@ internal static class MessengerAttentionChecks
             var weChatGlyph = (UIElement)window.FindName("WeChatGlyph");
             var flash = type.GetMethod("FlashMessenger", members)!;
             var stop = type.GetMethod("StopMessengerFlash", members)!;
+            var hubGlyph = (System.Windows.Shapes.Path)window.FindName("HubMessengerGlyph");
+            var usageGlyph = (UIElement)window.FindName("UsageGlyph");
+            var expanded = type.GetField("_expanded", members)!;
+            void Present(bool open)
+            {
+                expanded.SetValue(window, open);
+                type.GetMethod("RefreshMessengerPresentation", members)!.Invoke(window, null);
+            }
             flash.Invoke(window, [qq]);
+            Check(hubGlyph.IsVisible && hubGlyph.Data == ((System.Windows.Shapes.Path)qqGlyph).Data &&
+                !usageGlyph.IsVisible, "QQ did not replace the disabled reminder.");
             flash.Invoke(window, [weChat]);
             setReminder.Invoke(reminder, [true, 0L]);
             renderReminder.Invoke(window, [0L]);
             window.UpdateLayout();
             Check(!((FrameworkElement)window.FindName("QQButton")).IsVisible && usageButton.IsVisible,
                 "Hidden app icons should not overlap the floating button.");
+
+            Check(hubGlyph.IsVisible && hubGlyph.Data == ((System.Windows.Shapes.Path)weChatGlyph).Data &&
+                !qqGlyph.HasAnimatedProperties && !weChatGlyph.HasAnimatedProperties,
+                "The latest reminder should take priority without hidden animations.");
+            Present(true);
+            Check(!hubGlyph.IsVisible && usageGlyph.IsVisible, "Expanded hub did not restore usage.");
+            Present(false);
+            Check(hubGlyph.IsVisible && !weChatGlyph.HasAnimatedProperties, "Collapse lost the reminder.");
+            stop.Invoke(window, [weChat]);
+            Check(hubGlyph.Data == ((System.Windows.Shapes.Path)qqGlyph).Data, "QQ was not restored.");
+            stop.Invoke(window, [qq]);
+            Check(usageGlyph.IsVisible && !hubGlyph.IsVisible, "Usage was not restored.");
+            Present(true);
+            flash.Invoke(window, [qq]);
+            flash.Invoke(window, [weChat]);
 
             // The old animation finished after four 600 ms cycles.
             PumpFor(2650);

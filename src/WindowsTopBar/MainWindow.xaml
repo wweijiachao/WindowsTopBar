@@ -138,17 +138,21 @@
                             <MenuItem Header="退出" Click="Exit_Click" />
                         </ContextMenu>
                     </Button.ContextMenu>
-                    <Canvas Width="14" Height="14" IsHitTestVisible="False">
-                        <Path x:Name="UsageReminderRing" Style="{StaticResource StatusGlyph}" StrokeThickness="2.2"
-                              Data="M 7,1.2 A 5.8,5.8 0 1 0 7,12.8 A 5.8,5.8 0 1 0 7,1.2 Z" />
-                        <Path x:Name="UsageReminderHalf" Visibility="Collapsed"
-                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                              Data="M 7,1 A 6,6 0 0 0 7,13 Z" />
-                        <Ellipse x:Name="UsageReminderSolid" Width="13.4" Height="13.4" Canvas.Left="0.3" Canvas.Top="0.3"
-                                 Visibility="Collapsed" />
-                        <Path x:Name="UsageReminderPause" Style="{StaticResource StatusGlyph}" Visibility="Collapsed"
-                              Data="M 5,3 L 5,11 M 9,3 L 9,11" />
-                    </Canvas>
+                    <Grid IsHitTestVisible="False">
+                        <Canvas x:Name="UsageGlyph" Width="14" Height="14">
+                            <Path x:Name="UsageReminderRing" Style="{StaticResource StatusGlyph}" StrokeThickness="2.2"
+                                  Data="M 7,1.2 A 5.8,5.8 0 1 0 7,12.8 A 5.8,5.8 0 1 0 7,1.2 Z" />
+                            <Path x:Name="UsageReminderHalf" Visibility="Collapsed"
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  Data="M 7,1 A 6,6 0 0 0 7,13 Z" />
+                            <Ellipse x:Name="UsageReminderSolid" Width="13.4" Height="13.4" Canvas.Left="0.3" Canvas.Top="0.3"
+                                     Visibility="Collapsed" />
+                            <Path x:Name="UsageReminderPause" Style="{StaticResource StatusGlyph}" Visibility="Collapsed"
+                                  Data="M 5,3 L 5,11 M 9,3 L 9,11" />
+                        </Canvas>
+                        <Path x:Name="HubMessengerGlyph" Width="17" Height="16" Stretch="Uniform"
+                              Visibility="Collapsed" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                    </Grid>
                 </Button>
                 <Button x:Name="ExpandButton" Width="{x:Static local:FloatingLayout.ToggleWidth}"
                         Focusable="False" Visibility="Collapsed" Click="Expand_Click"

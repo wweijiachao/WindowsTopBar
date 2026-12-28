@@ -46,8 +46,8 @@ public partial class MainWindow : Window
     private UsageSystemEvents? _usageSystemEvents;
     private UsagePhase _usagePhase;
     private readonly MessengerWindows _messengers = new();
-    private long _qqFlashVersion;
-    private long _weChatFlashVersion;
+    private readonly MessengerReminders _reminders = new();
+    private Messenger? HubMessenger => _expanded ? null : _reminders.Current;
     private readonly DispatcherTimer _inputTimer = new(DispatcherPriority.Background)
     {
         Interval = TimeSpan.FromMilliseconds(300)
@@ -62,7 +62,6 @@ public partial class MainWindow : Window
     private bool _dragging;
     private bool _expanded;
     private bool _opensLeft;
-    private bool _messengersRegistered;
     private DispatcherOperation? _pendingPosition;
     private DispatcherOperation? _pendingAppearance;
     private AppearanceSettings _settings;
@@ -107,6 +106,8 @@ public partial class MainWindow : Window
         }
 
         _source.AddHook(OnWindowMessage);
+        _messengers.ForegroundWindowChanged += OnMessengerForegroundChanged;
+        _messengers.Register(_source.Handle);
         _usageSystemEvents = new UsageSystemEvents(_source.Handle);
         _usageReminder.SetEnabled(_settings.UsageReminderEnabled, UsageSystemEvents.AwakeMilliseconds);
         _floatingWindow = new FloatingWindow(_source.Handle);
@@ -191,7 +192,7 @@ public partial class MainWindow : Window
             return 0;
         }
 
-        if (!_closing && _messengers.ReadFlash(message, wParam, lParam) is { } messenger && _expanded)
+        if (!_closing && _messengers.ReadFlash(message, wParam, lParam) is { } messenger)
         {
             FlashMessenger(messenger);
         }
@@ -243,8 +244,8 @@ public partial class MainWindow : Window
     private async void RefreshStatus(object? sender, EventArgs e)
     {
         RefreshUsageReminder();
-        if (!_expanded) return;
-        if (_shortcutRead.IsCompleted) _shortcutRead = RefreshShortcutsAsync();
+        if (!_expanded && _reminders.Current is null) return;
+        if (_expanded && _shortcutRead.IsCompleted) _shortcutRead = RefreshShortcutsAsync();
         if (_statusRefreshPending)
         {
             return;
@@ -253,8 +254,14 @@ public partial class MainWindow : Window
         _statusRefreshPending = true;
         try
         {
-            var qqFlashAtStart = _qqFlashVersion;
-            var weChatFlashAtStart = _weChatFlashVersion;
+            var qqFlashAtStart = _reminders.Version(Messenger.QQ);
+            var weChatFlashAtStart = _reminders.Version(Messenger.WeChat);
+            if (!_expanded)
+            {
+                var running = await Task.Run(MessengerWindows.ReadRunning);
+                if (!_closing) ApplyMessengerStatus(running, qqFlashAtStart, weChatFlashAtStart);
+                return;
+            }
             var (battery, wifi, audio, messengers, clashVerge) = await Task.Run(() =>
                 (SystemStatus.ReadBattery(), SystemStatus.ReadWifi(), AudioStatus.Read(),
                     MessengerWindows.ReadRunning(), ClashVergeTray.ReadStatus()));
@@ -263,23 +270,10 @@ public partial class MainWindow : Window
                 return;
             }
 
-            // A new flash can arrive while the visibility snapshot is being read.
-            if (_qqFlashVersion == qqFlashAtStart)
-            {
-                UpdateMessengerVisibility(Messenger.QQ, messengers.QQ);
-            }
-            if (_weChatFlashVersion == weChatFlashAtStart)
-            {
-                UpdateMessengerVisibility(Messenger.WeChat, messengers.WeChat);
-            }
+            ApplyMessengerStatus(messengers, qqFlashAtStart, weChatFlashAtStart);
             ClashVergeButton.Visibility = clashVerge.Running ? Visibility.Visible : Visibility.Collapsed;
             _clashVergeTunEnabled = clashVerge.TunEnabled;
             UpdateClashVergeTunDot();
-            // A window can still be restoring when its foreground event arrives.
-            if (HasMessengerFlash && MessengerWindows.ReadForegroundMessenger() is { } foreground)
-            {
-                StopMessengerFlash(foreground);
-            }
 
             BatteryIndicator.Visibility = battery.HasBattery ? Visibility.Visible : Visibility.Collapsed;
             BatteryText.Text = battery.Percentage is int percentage ? $"{percentage}%" : "—";
@@ -320,6 +314,19 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ApplyMessengerStatus((bool QQ, bool WeChat) running, long qqVersion, long weChatVersion)
+    {
+        // Ignore snapshots that predate a new flash.
+        if (_reminders.Version(Messenger.QQ) == qqVersion)
+            UpdateMessengerVisibility(Messenger.QQ, running.QQ);
+        if (_reminders.Version(Messenger.WeChat) == weChatVersion)
+            UpdateMessengerVisibility(Messenger.WeChat, running.WeChat);
+
+        // A window can still be restoring when its foreground event arrives.
+        if (_reminders.Current is not null && MessengerWindows.ReadForegroundMessenger() is { } foreground)
+            StopMessengerFlash(foreground);
+    }
+
     private void UpdateMessengerVisibility(Messenger messenger, bool running)
     {
         var isQq = messenger == Messenger.QQ;
@@ -331,10 +338,12 @@ public partial class MainWindow : Window
         }
     }
 
-    private void StopMessengerFlash(Messenger messenger) =>
-        (messenger == Messenger.QQ ? QQGlyph : WeChatGlyph).BeginAnimation(OpacityProperty, null);
-
-    private bool HasMessengerFlash => QQGlyph.HasAnimatedProperties || WeChatGlyph.HasAnimatedProperties;
+    private void StopMessengerFlash(Messenger messenger)
+    {
+        if (_reminders.Version(messenger) == 0) return;
+        _reminders.Clear(messenger);
+        RefreshMessengerPresentation();
+    }
 
     private void AppMenu_Opened(object sender, RoutedEventArgs e)
     {
@@ -372,7 +381,7 @@ public partial class MainWindow : Window
         }
 
         _shortcutApplications.RememberForeground(window);
-        if (!_closing && HasMessengerFlash && MessengerWindows.ReadAttentionWindow(window) is { } messenger)
+        if (!_closing && _reminders.Current is not null && MessengerWindows.ReadAttentionWindow(window) is { } messenger)
         {
             StopMessengerFlash(messenger);
         }
@@ -387,14 +396,40 @@ public partial class MainWindow : Window
             return;
         }
 
-        var isQq = messenger == Messenger.QQ;
-        var button = isQq ? QQButton : WeChatButton;
-        var glyph = isQq ? QQGlyph : WeChatGlyph;
-        button.Visibility = Visibility.Visible;
+        _reminders.Notify(messenger);
+        UpdateMessengerVisibility(messenger, true);
+        RefreshMessengerPresentation();
+    }
 
-        ref var flashVersion = ref (isQq ? ref _qqFlashVersion : ref _weChatFlashVersion);
-        flashVersion++;
-        if (!glyph.HasAnimatedProperties)
+    private void RefreshMessengerPresentation()
+    {
+        UpdateFlash(Messenger.QQ, QQGlyph);
+        UpdateFlash(Messenger.WeChat, WeChatGlyph);
+
+        var name = HubMessenger switch { Messenger.QQ => "QQ", Messenger.WeChat => "微信", _ => null };
+        HubMessengerGlyph.Data = HubMessenger switch
+        {
+            Messenger.QQ => QQGlyph.Data,
+            Messenger.WeChat => WeChatGlyph.Data,
+            _ => null
+        };
+        UsageGlyph.Visibility = name is null ? Visibility.Visible : Visibility.Collapsed;
+        HubMessengerGlyph.Visibility = name is null ? Visibility.Collapsed : Visibility.Visible;
+        AutomationProperties.SetName(CentralHubButton, name is null ? "WindowsTopBar 功能菜单" : $"打开{name}");
+        AutomationProperties.SetHelpText(CentralHubButton,
+            (name is null ? "左键查看使用时间" : $"左键打开{name}") + "，按住拖动，右键设置或退出");
+        if (CentralHubTip.IsOpen) UpdateHubTip();
+    }
+
+    private void UpdateFlash(Messenger messenger, UIElement glyph)
+    {
+        var animate = _expanded && _reminders.Version(messenger) != 0;
+        if (animate == glyph.HasAnimatedProperties) return;
+        if (!animate)
+        {
+            glyph.BeginAnimation(OpacityProperty, null);
+        }
+        else
         {
             glyph.BeginAnimation(OpacityProperty,
                 new DoubleAnimation(1, 0.18, TimeSpan.FromMilliseconds(300))
@@ -418,15 +453,9 @@ public partial class MainWindow : Window
         if (_dragging || _closing) return;
         _expanded = !_expanded;
         BarHost.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
+        RefreshMessengerPresentation();
         if (_expanded)
         {
-            // Register once. The recent foreground window is also needed by shortcut clicks.
-            if (!_messengersRegistered && _source is not null)
-            {
-                _messengers.ForegroundWindowChanged += OnMessengerForegroundChanged;
-                _messengers.Register(_source.Handle);
-                _messengersRegistered = true;
-            }
             _shortcutApplications.RememberForeground(_messengers.InteractionForegroundWindow);
             RefreshClock(this, EventArgs.Empty);
             _inputTimer.Start();
@@ -437,8 +466,6 @@ public partial class MainWindow : Window
         {
             _clock.Stop();
             _inputTimer.Stop();
-            StopMessengerFlash(Messenger.QQ);
-            StopMessengerFlash(Messenger.WeChat);
             foreach (var menu in _menuOpenedAt.Keys.ToArray()) menu.IsOpen = false;
         }
         ApplyLayout();
@@ -714,14 +741,14 @@ public partial class MainWindow : Window
 
     private async void WeChat_Click(object sender, RoutedEventArgs e) => await ToggleMessenger(Messenger.WeChat);
 
-    private async Task ToggleMessenger(Messenger messenger)
+    private async Task ToggleMessenger(Messenger messenger, bool activateOnly = false)
     {
         if (_openingMessenger || _closing)
         {
             return;
         }
 
-        if (_messengers.TryMinimizeToTray(messenger))
+        if (!activateOnly && _messengers.TryMinimizeToTray(messenger))
         {
             return;
         }
@@ -918,16 +945,28 @@ public partial class MainWindow : Window
         };
     }
 
-    private void CentralHub_ToolTipOpening(object sender, ToolTipEventArgs e)
+    private void CentralHub_ToolTipOpening(object sender, ToolTipEventArgs e) => UpdateHubTip();
+
+    private void UpdateHubTip()
     {
         var now = UsageSystemEvents.AwakeMilliseconds;
         UpdateUsageReminder(now);
-        CentralHubTip.Content = _settings.UsageReminderEnabled ? DescribeUsage(now) : "WindowsTopBar";
+        CentralHubTip.Content = HubMessenger switch
+        {
+            Messenger.QQ => "QQ 提醒，点击打开 QQ",
+            Messenger.WeChat => "微信提醒，点击打开微信",
+            _ => _settings.UsageReminderEnabled ? DescribeUsage(now) : "WindowsTopBar"
+        };
     }
 
-    private void CentralHub_Click(object sender, RoutedEventArgs e)
+    private async void CentralHub_Click(object sender, RoutedEventArgs e)
     {
         if (_dragging) return;
+        if (HubMessenger is { } messenger)
+        {
+            await ToggleMessenger(messenger, activateOnly: true);
+            return;
+        }
         CentralHubMenu.PlacementTarget = CentralHubButton;
         CentralHubMenu.IsOpen = true;
     }
