@@ -47,7 +47,9 @@ internal static class CentralHubChecks
             hub.ActualWidth == window.Width && hub.ActualHeight == window.Height,
             "The reminder button must fill the collapsed window.");
         Check(hub.ContextMenu != null && ContextMenuService.GetIsEnabled(hub) &&
-            hub.ContextMenu != window.ContextMenu && hub.ContextMenu.Items.Contains(window.FindName("UsageReminderEnabledItem")),
+            hub.ContextMenu != window.ContextMenu && hub.ContextMenu.Items.Contains(window.FindName("UsageReminderEnabledItem")) &&
+            hub.ContextMenu.Items.Contains(Find<MenuItem>("AutoHideOnFullscreenItem")) &&
+            Find<MenuItem>("AutoHideOnFullscreenItem").IsCheckable,
             "Right-click settings and the usage menu must be separate.");
 
         toggle.Visibility = Visibility.Visible;

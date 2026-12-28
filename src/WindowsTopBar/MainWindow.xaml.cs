@@ -64,6 +64,8 @@ public partial class MainWindow : Window
     private bool _opensLeft;
     private DispatcherOperation? _pendingPosition;
     private DispatcherOperation? _pendingAppearance;
+    private DispatcherOperation? _pendingFullscreen;
+    private bool _hiddenForFullscreen;
     private AppearanceSettings _settings;
     private bool _statusRefreshPending;
     private bool _inputRefreshPending;
@@ -111,6 +113,7 @@ public partial class MainWindow : Window
         _usageSystemEvents = new UsageSystemEvents(_source.Handle);
         _usageReminder.SetEnabled(_settings.UsageReminderEnabled, UsageSystemEvents.AwakeMilliseconds);
         _floatingWindow = new FloatingWindow(_source.Handle);
+        _floatingWindow.ForegroundBoundsChanged += QueueFullscreenCheck;
         RefreshAppearance();
     }
 
@@ -143,7 +146,12 @@ public partial class MainWindow : Window
         _clock.Tick -= RefreshClock;
         _pendingPosition?.Abort();
         _pendingAppearance?.Abort();
-        _floatingWindow?.Dispose();
+        _pendingFullscreen?.Abort();
+        if (_floatingWindow is not null)
+        {
+            _floatingWindow.ForegroundBoundsChanged -= QueueFullscreenCheck;
+            _floatingWindow.Dispose();
+        }
         _messengers.ForegroundWindowChanged -= OnMessengerForegroundChanged;
         _messengers.Dispose();
         _source?.RemoveHook(OnWindowMessage);
@@ -158,7 +166,42 @@ public partial class MainWindow : Window
     }
 
     private void UpdateShadow() =>
-        _floatingWindow?.SetShadow(SystemParameters.HighContrast ? null : (DataTemplate)FindResource("ShadowTemplate"));
+        _floatingWindow?.SetShadow(_hiddenForFullscreen || SystemParameters.HighContrast
+            ? null : (DataTemplate)FindResource("ShadowTemplate"));
+
+    private void QueueFullscreenCheck()
+    {
+        if (_closing || !_settings.AutoHideOnFullscreen) return;
+        _pendingFullscreen ??= Dispatcher.InvokeAsync(() =>
+        {
+            _pendingFullscreen = null;
+            RefreshFullscreen();
+        }, DispatcherPriority.Background);
+    }
+
+    private void RefreshFullscreen()
+    {
+        if (_closing || _dragging || _floatingWindow is null) return;
+        var hide = _floatingWindow.ShouldHideForFullscreen(_settings.AutoHideOnFullscreen);
+        if (hide == _hiddenForFullscreen) return;
+
+        _hiddenForFullscreen = hide;
+        if (hide)
+        {
+            CentralHubMenu.IsOpen = false;
+            if (CentralHubButton.ContextMenu is { } settingsMenu) settingsMenu.IsOpen = false;
+            foreach (var menu in _menuOpenedAt.Keys.ToArray()) menu.IsOpen = false;
+            UpdateShadow();
+            Hide();
+        }
+        else
+        {
+            // ShowActivated is false. Keep the original HWND, subscriptions and expanded state.
+            Show();
+            ApplyLayout();
+            UpdateShadow();
+        }
+    }
 
     private void ApplyAppearance(bool dark, bool translucent, bool highContrast)
     {
@@ -243,6 +286,7 @@ public partial class MainWindow : Window
 
     private async void RefreshStatus(object? sender, EventArgs e)
     {
+        RefreshFullscreen();
         RefreshUsageReminder();
         if (!_expanded && _reminders.Current is null) return;
         if (_expanded && _shortcutRead.IsCompleted) _shortcutRead = RefreshShortcutsAsync();
@@ -366,6 +410,7 @@ public partial class MainWindow : Window
 
     private void OnMessengerForegroundChanged(nint window, uint eventTime)
     {
+        QueueFullscreenCheck();
         if (!_closing)
         {
             // WinEvent and shell notifications can arrive after a new menu has opened.
@@ -489,6 +534,7 @@ public partial class MainWindow : Window
         {
             _pendingPosition = null;
             ApplyLayout();
+            QueueFullscreenCheck();
         }, DispatcherPriority.Loaded);
     }
 
@@ -573,6 +619,7 @@ public partial class MainWindow : Window
             _dragging = false;
         }
         ApplyLayout(afterDrag: true);
+        QueueFullscreenCheck();
     }
 
     internal static bool ExceedsDragThreshold(Vector delta, double horizontal, double vertical) =>
@@ -983,6 +1030,9 @@ public partial class MainWindow : Window
     private void UsageReminderEnabled_Click(object sender, RoutedEventArgs e) =>
         SaveAppearance(_settings with { UsageReminderEnabled = UsageReminderEnabledItem.IsChecked });
 
+    private void AutoHideOnFullscreen_Click(object sender, RoutedEventArgs e) =>
+        SaveAppearance(_settings with { AutoHideOnFullscreen = AutoHideOnFullscreenItem.IsChecked });
+
     private void Exit_Click(object sender, RoutedEventArgs e) => Close();
 
     private void Theme_Click(object sender, RoutedEventArgs e)
@@ -1012,7 +1062,9 @@ public partial class MainWindow : Window
             TranslucentBackground = updated.TranslucentBackground != _settings.TranslucentBackground
                 ? updated.TranslucentBackground : saved.TranslucentBackground,
             UsageReminderEnabled = updated.UsageReminderEnabled != _settings.UsageReminderEnabled
-                ? updated.UsageReminderEnabled : saved.UsageReminderEnabled
+                ? updated.UsageReminderEnabled : saved.UsageReminderEnabled,
+            AutoHideOnFullscreen = updated.AutoHideOnFullscreen != _settings.AutoHideOnFullscreen
+                ? updated.AutoHideOnFullscreen : saved.AutoHideOnFullscreen
         };
         if (!updated.TrySave(AppearanceSettings.FilePath))
         {
@@ -1029,6 +1081,7 @@ public partial class MainWindow : Window
         _usageReminder.SetEnabled(_settings.UsageReminderEnabled, now);
         UpdateUsageReminder(now);
         UpdateThemeMenu();
+        RefreshFullscreen();
         if (appearanceChanged)
         {
             RefreshAppearance();
@@ -1042,5 +1095,6 @@ public partial class MainWindow : Window
         SystemThemeItem.IsChecked = _settings.Theme == TopBarTheme.System;
         TranslucentItem.IsChecked = _settings.TranslucentBackground;
         UsageReminderEnabledItem.IsChecked = _settings.UsageReminderEnabled;
+        AutoHideOnFullscreenItem.IsChecked = _settings.AutoHideOnFullscreen;
     }
 }

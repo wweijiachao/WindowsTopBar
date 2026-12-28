@@ -22,6 +22,7 @@ internal sealed record AppearanceSettings
     [JsonPropertyName("AcrylicEnabled")]
     public bool TranslucentBackground { get; init; } = true;
     public bool UsageReminderEnabled { get; init; } = true;
+    public bool AutoHideOnFullscreen { get; init; } = true;
 
     [JsonConverter(typeof(ReminderMinutesConverter))]
     public int UsageReminderFirstMinutes { get; init; } = DefaultUsageReminderFirstMinutes;
@@ -91,6 +92,7 @@ internal sealed record AppearanceSettings
                 addedDefaults |= settings.TryAdd(nameof(QqOpenShortcut), DefaultQqOpenShortcut);
                 addedDefaults |= settings.TryAdd(nameof(WeChatOpenShortcut), DefaultWeChatOpenShortcut);
                 addedDefaults |= settings.TryAdd(nameof(UsageReminderEnabled), true);
+                addedDefaults |= settings.TryAdd(nameof(AutoHideOnFullscreen), true);
                 addedDefaults |= settings.TryAdd(nameof(UsageReminderFirstMinutes), DefaultUsageReminderFirstMinutes);
                 addedDefaults |= settings.TryAdd(nameof(UsageReminderSecondMinutes), DefaultUsageReminderSecondMinutes);
                 if (addedDefaults)

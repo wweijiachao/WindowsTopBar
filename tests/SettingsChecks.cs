@@ -33,6 +33,7 @@ var prepare = settings.GetMethod("PrepareForEditing")!;
 try
 {
     var defaults = load.Invoke(null, [path])!;
+    Require(Value(defaults, "AutoHideOnFullscreen") is true, "Fullscreen hiding should default to enabled.");
     Require(Value(defaults, "TranslucentBackground") is true, "The floating background should default to translucent.");
     Require(Value(defaults, "UsageReminderEnabled") is true && Value(defaults, "UsageReminderFirstMinutes") is 60 &&
         Value(defaults, "UsageReminderSecondMinutes") is 90, "Missing reminder defaults.");
@@ -46,6 +47,7 @@ try
     File.WriteAllText(path, """{"Theme":"Dark","ShortcutFolder":"Apps","QqOpenShortcut":"Ctrl+Shift+Q","UsageReminderEnabled":false,"UsageReminderFirstMinutes":40}""");
     prepare.Invoke(null, [path]);
     var migrated = ReadSettings();
+    Require((bool?)migrated["AutoHideOnFullscreen"] is true, "Migration omitted fullscreen hiding.");
     Require((string?)migrated["Theme"] == "Dark" && (string?)migrated["ShortcutFolder"] == "Apps",
         "Migration changed existing settings.");
     Require((string?)migrated["QqOpenShortcut"] == "Ctrl+Shift+Q", "Migration overwrote the customized QQ shortcut.");
@@ -55,12 +57,16 @@ try
 
     migrated["WeChatOpenShortcut"] = "Alt+F8";
     migrated["AcrylicEnabled"] = false;
+    migrated["AutoHideOnFullscreen"] = false;
     File.WriteAllText(path, migrated.ToJsonString());
+    prepare.Invoke(null, [path]);
     var updated = load.Invoke(null, [path])!;
+    Require(Value(updated, "AutoHideOnFullscreen") is false, "Disabled fullscreen hiding was reset.");
     Require(Value(updated, "TranslucentBackground") is false, "Lost the existing solid background preference.");
     Require(Value(updated, "WeChatOpenShortcut") as string == "Alt+F8", "Did not reload the edited WeChat shortcut.");
     Require(settings.GetMethod("TrySave")!.Invoke(updated, [path]) is true, "Settings save failed.");
     var saved = ReadSettings();
+    Require((bool?)saved["AutoHideOnFullscreen"] is false, "Save lost the fullscreen preference.");
     Require((bool?)saved["AcrylicEnabled"] is false && !saved.ContainsKey("TranslucentBackground"),
         "The existing background preference must round-trip under its original key.");
     Require((string?)saved["QqOpenShortcut"] == "Ctrl+Shift+Q" && (string?)saved["WeChatOpenShortcut"] == "Alt+F8",

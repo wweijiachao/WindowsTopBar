@@ -46,7 +46,7 @@ artifacts/releases/v1.0.1/
 
 ## 使用
 
-首次启动时，主屏幕工作区顶部中央会出现一个 36 × 36 DIP 的置顶图标。悬浮窗不预留桌面空间，不显示在任务栏和 Alt+Tab 列表中。当前全屏播放时也可能看到它。
+首次启动时，主屏幕工作区顶部中央会出现一个 36 × 36 DIP 的置顶图标。悬浮窗不预留桌面空间，不显示在任务栏和 Alt+Tab 列表中。
 
 | 操作 | 效果 |
 | --- | --- |
@@ -54,7 +54,11 @@ artifacts/releases/v1.0.1/
 | 单击三角 | 展开或收起，展开后移开鼠标仍保持展开 |
 | 左键单击主图标 | 显示 QQ 或微信提醒时唤回对应应用。显示计时图标时查看使用状态或选择「开始休息」 |
 | 按住左键拖动 | 从图标、三角或展开区域拖动整个组件，松开后记住主图标的位置 |
-| 右键单击主图标 | 切换主题、半透明背景、使用提醒，打开配置文件目录或退出 |
+| 右键单击主图标 | 切换主题、半透明背景、使用提醒、全屏自动隐藏，打开配置文件目录或退出 |
+
+**全屏自动隐藏**默认开启。前台应用在悬浮窗所在屏幕全屏时，图标和阴影一起隐藏。退出全屏或切到普通窗口后，悬浮窗自动恢复原来的位置和展开状态。隐藏期间继续计时和接收聊天提醒。普通最大化或其他屏幕全屏时保持显示。右键主图标取消勾选「全屏自动隐藏」即可关闭此功能。
+
+程序根据前台窗口的实际显示区域判断全屏。某些游戏或播放器的窗口尺寸与画面不一致时，可能无法识别。窗口变化事件漏报时，通常会在下一次两秒状态刷新时纠正。
 
 收起时，QQ 或微信触发 Windows 任务栏闪动后，主图标换成对应应用。两者都有提醒时优先显示最近一次。切到该应用或退出客户端后，显示另一条提醒或恢复计时图标。提醒仅依赖系统闪动信号，不读取聊天内容或未读数。客户端没有触发闪动时，图标不会切换。
 
@@ -137,10 +141,11 @@ Pinned/
 | `QqOpenShortcut`             | `Ctrl+Alt+X` | 从托盘唤起 QQ                            |
 | `WeChatOpenShortcut`         | `Ctrl+Alt+W` | 从托盘唤起微信                             |
 | `UsageReminderEnabled`       | `true`       | 启用连续计时和图标提醒，可右键单击图标切换 |
+| `AutoHideOnFullscreen`       | `true`       | 当前屏幕的前台应用全屏时隐藏悬浮窗 |
 | `UsageReminderFirstMinutes`  | `60`         | 首次提醒的累计分钟数                          |
 | `UsageReminderSecondMinutes` | `90`         | 再次提醒的累计分钟数，需大于首次                    |
 
-右键菜单中的主题、半透明背景和使用提醒改动会立即保存。深浅主题均使用无边框圆角和相同的轻阴影。「主题 → 半透明背景」开启时底色约为 94% 不透明度，关闭时使用实色。旧版亚克力开关的值继续生效，背景不再模糊桌面。高对比度模式使用系统实色和描边，隐藏阴影。
+右键菜单中的主题、半透明背景、使用提醒和全屏自动隐藏改动会立即保存。深浅主题均使用无边框圆角和相同的轻阴影。「主题 → 半透明背景」开启时底色约为 94% 不透明度，关闭时使用实色。旧版亚克力开关的值继续生效，背景不再模糊桌面。高对比度模式使用系统实色和描边，隐藏阴影。
 
 关闭使用提醒会结束本轮计时，重新开启后从零开始。手动修改提醒时点后，重启应用即可使用新值。无效时点回退至默认的 60 和 90 分钟。
 
@@ -166,6 +171,7 @@ dotnet run --artifacts-path artifacts/verification/FloatingPositionChecks --file
 dotnet run --artifacts-path artifacts/verification/UsageReminderChecks --file tests/UsageReminderChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/SettingsChecks --file tests/SettingsChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/ClashDashboardChecks --file tests/ClashDashboardChecks.cs -- $dll
+dotnet run --artifacts-path artifacts/verification/FullscreenChecks --file tests/FullscreenChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/MessengerReminderChecks --file tests/MessengerReminderChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/MenuDismissalChecks --file tests/MenuDismissalChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/ShortcutSelectionChecks --file tests/ShortcutSelectionChecks.cs -- $dll
@@ -214,6 +220,7 @@ src/WindowsTopBar/
   App.xaml / App.xaml.cs                 应用入口和启动窗口配置
   MainWindow.xaml / MainWindow.xaml.cs   悬浮窗布局、鼠标交互与窗口生命周期
   FloatingWindow.cs                      显示器定位、工作区边界、窗口样式和阴影层管理
+  FloatingWindow.Fullscreen.cs           前台窗口尺寸监听和同屏全屏判断
   FloatingLayout.cs                      展开方向、宽度与固定按钮数量计算
   AppearanceSettings.cs                  本地配置读取与保存
   ShortcutDirectory.cs                   快捷方式目录与启动

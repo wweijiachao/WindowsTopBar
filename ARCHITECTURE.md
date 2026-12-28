@@ -25,7 +25,9 @@
 ## 窗口与布局
 
 - 主窗口消息钩子拦截 `WM_SYSCOMMAND` 中的 `SC_CLOSE`（比较前用 `0xFFF0` 屏蔽系统保留的低四位），阻止 Alt+F4 及同类系统关闭入口。右键菜单「退出」继续直接调用 `Close()`；`WM_CLOSE` 不拦截，保留 `Process.CloseMainWindow()` 等进程管理正常关闭路径，沿用现有资源清理流程。
-- 主窗口在 `SourceInitialized` 时安装消息钩子，使用置顶工具窗口样式，保留 `WM_MOUSEACTIVATE` 的不激活处理。单图标为 36 × 36 DIP，不注册 AppBar，不预留工作区。当前没有全屏避让。 [悬浮窗定位](src/WindowsTopBar/FloatingWindow.cs)
+- 主窗口在 `SourceInitialized` 时安装消息钩子，使用置顶工具窗口样式，保留 `WM_MOUSEACTIVATE` 的不激活处理。单图标为 36 × 36 DIP，不注册 AppBar，不预留工作区。 [悬浮窗定位](src/WindowsTopBar/FloatingWindow.cs)
+- [全屏检测](src/WindowsTopBar/FloatingWindow.Fullscreen.cs)复用前台切换事件，按前台窗口线程订阅 `EVENT_OBJECT_LOCATIONCHANGE`，通过调度器合并通知，复用 2 秒刷新补查。关闭选项或退出时释放位置事件钩子。只比较同一显示器的前台客户区与整屏物理坐标，排除桌面、任务栏、最小化和被系统隐藏的窗口。工作区等于整屏时优先保留普通最大化窗口。查询失败时保持显示。
+- 全屏隐藏与展开状态独立。隐藏前关闭菜单并释放阴影层，保留主窗口句柄、使用计时及聊天监听。恢复时通过 `ShowActivated="False"` 显示主窗口，按当前工作区重新布局并恢复阴影。
 - `DockPanel` 将主图标和 22 DIP 的三角放在同一端。功能区按快捷启动、固定项目、应用、系统状态和时钟的顺序横排。左右换向仅更改停靠端和三角朝向。窗口底色、圆角裁剪及阴影范围随整个组件变化。
 - [布局计算](src/WindowsTopBar/FloatingLayout.cs)以主图标为基准。右侧容纳全部内容时向右展开，否则取空间较大的一侧。先为常驻控件和运行中的应用留出实测宽度，再按 33 DIP 分配完整的固定按钮。两侧都放不下常驻项时临时平移，整个工作区仍然不足时由 `Viewbox` 缩小功能区。只有拖动结束才保存主图标位置，左向展开时从窗口右边缘减去主图标和三角组合的实际像素宽度。组合内部始终按主图标、三角从左到右排列。
 - 主窗口启用 `AllowsTransparency`，背景完全透明，按钮模板用底色和悬停反馈填满圆角，仅高对比度模式绘制边框。阴影使用专属的 WPF `HwndSource`，归主窗口所有，按像素透明，设置 `WS_EX_TRANSPARENT`、`WS_EX_NOACTIVATE` 和 `WS_EX_TOOLWINDOW`。阴影层位于主体上方，先用 `BlurEffect` 模糊低透明度的圆角矩形，再裁掉主体内部，避免在圆角处露出实心轮廓。主窗口的布局、输入范围和位置文件都不包含阴影。

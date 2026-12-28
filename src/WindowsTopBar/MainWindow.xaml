@@ -133,6 +133,8 @@
                             </MenuItem>
                             <MenuItem x:Name="UsageReminderEnabledItem" Header="使用提醒" IsCheckable="True"
                                       Click="UsageReminderEnabled_Click" />
+                            <MenuItem x:Name="AutoHideOnFullscreenItem" Header="全屏自动隐藏" IsCheckable="True"
+                                      Click="AutoHideOnFullscreen_Click" />
                             <Separator />
                             <MenuItem Header="打开配置文件目录" Click="OpenSettingsFolder_Click" />
                             <MenuItem Header="退出" Click="Exit_Click" />

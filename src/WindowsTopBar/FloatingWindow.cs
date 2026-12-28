@@ -23,7 +23,7 @@ internal readonly record struct FloatingPosition([property: JsonRequired] int X,
     }
 }
 
-internal sealed class FloatingWindow : IDisposable
+internal sealed partial class FloatingWindow : IDisposable
 {
     private const uint MonitorDefaultToPrimary = 1;
     private const uint MonitorDefaultToNearest = 2;
@@ -155,7 +155,11 @@ internal sealed class FloatingWindow : IDisposable
         shadow?.Dispose();
     }
 
-    public void Dispose() => RemoveShadow();
+    public void Dispose()
+    {
+        WatchForeground(0, 0);
+        RemoveShadow();
+    }
 
     public FloatingLayout? ApplyLayout(bool showToggle, bool expanded, double contentWidth, int pinCount,
         bool afterDrag = false, bool hubOnRight = false)
