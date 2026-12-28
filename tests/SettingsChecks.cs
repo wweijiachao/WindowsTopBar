@@ -33,6 +33,7 @@ var prepare = settings.GetMethod("PrepareForEditing")!;
 try
 {
     var defaults = load.Invoke(null, [path])!;
+    Require(Value(defaults, "TranslucentBackground") is true, "The floating background should default to translucent.");
     Require(Value(defaults, "UsageReminderEnabled") is true && Value(defaults, "UsageReminderFirstMinutes") is 60 &&
         Value(defaults, "UsageReminderSecondMinutes") is 90, "Missing reminder defaults.");
     Require(Value(defaults, "QqOpenShortcut") as string == "Ctrl+Alt+X", "Missing QQ default.");
@@ -53,11 +54,15 @@ try
         (int?)migrated["UsageReminderSecondMinutes"] == 90, "Migration changed existing reminder preferences.");
 
     migrated["WeChatOpenShortcut"] = "Alt+F8";
+    migrated["AcrylicEnabled"] = false;
     File.WriteAllText(path, migrated.ToJsonString());
     var updated = load.Invoke(null, [path])!;
+    Require(Value(updated, "TranslucentBackground") is false, "Lost the existing solid background preference.");
     Require(Value(updated, "WeChatOpenShortcut") as string == "Alt+F8", "Did not reload the edited WeChat shortcut.");
     Require(settings.GetMethod("TrySave")!.Invoke(updated, [path]) is true, "Settings save failed.");
     var saved = ReadSettings();
+    Require((bool?)saved["AcrylicEnabled"] is false && !saved.ContainsKey("TranslucentBackground"),
+        "The existing background preference must round-trip under its original key.");
     Require((string?)saved["QqOpenShortcut"] == "Ctrl+Shift+Q" && (string?)saved["WeChatOpenShortcut"] == "Alt+F8",
         "Save lost a customized shortcut.");
     Require((bool?)saved["UsageReminderEnabled"] == false, "Save lost the disabled reminder preference.");

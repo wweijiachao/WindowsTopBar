@@ -53,7 +53,7 @@ artifacts/releases/v1.0.1/
 | 悬停 | 查看本轮使用时间或休息状态 |
 | 左键单击 | 查看使用状态，选择「开始休息」 |
 | 按住左键拖动 | 移到任意显示器。松开后自动调整到工作区内，记住位置 |
-| 右键单击 | 切换主题、亚克力、使用提醒，打开配置文件目录或退出 |
+| 右键单击 | 切换主题、半透明背景、使用提醒，打开配置文件目录或退出 |
 
 亮屏且已解锁的时间都计入本轮，包括阅读等无需操作键鼠的时段。默认到 60 分钟显示半实心圆，90 分钟起显示琥珀色实心圆。休息中显示暂停标记，5 秒缓冲后的键鼠活动开启新一轮。锁屏、熄屏或睡眠会中断计时。关闭使用提醒时图标仍为空心圆。详见[入口设计](docs/design/central-hub.md)。
 
@@ -129,7 +129,7 @@ Pinned/
 | 配置项                          | 默认值          | 用途                                  |
 | ---------------------------- | ------------ | ----------------------------------- |
 | `Theme`                      | `System`     | 跟随 Windows 主题，也可设为 `Light` 或 `Dark` |
-| `AcrylicEnabled`             | `true`       | 显示亚克力效果                             |
+| `AcrylicEnabled`             | `true`       | 控制「半透明背景」，沿用旧版配置名 |
 | `ShortcutFolder`             | `Shortcuts`  | 快捷方式目录，支持绝对路径和相对于配置文件目录的路径          |
 | `QqOpenShortcut`             | `Ctrl+Alt+X` | 从托盘唤起 QQ                            |
 | `WeChatOpenShortcut`         | `Ctrl+Alt+W` | 从托盘唤起微信                             |
@@ -137,7 +137,7 @@ Pinned/
 | `UsageReminderFirstMinutes`  | `60`         | 首次提醒的累计分钟数                          |
 | `UsageReminderSecondMinutes` | `90`         | 再次提醒的累计分钟数，需大于首次                    |
 
-右键菜单中的主题、亚克力和使用提醒改动会立即保存。系统允许时使用原生圆角和亚克力。关闭亚克力或无法启用时使用实色，高对比度模式使用系统颜色。
+右键菜单中的主题、半透明背景和使用提醒改动会立即保存。深浅主题均使用无边框圆角和相同的轻阴影。「主题 → 半透明背景」开启时底色约为 94% 不透明度，关闭时使用实色。旧版亚克力开关的值继续生效，背景不再模糊桌面。高对比度模式使用系统实色和描边，隐藏阴影。
 
 关闭使用提醒会结束本轮计时，重新开启后从零开始。手动修改提醒时点后，重启应用即可使用新值。无效时点回退至默认的 60 和 90 分钟。快捷方式及聊天客户端配置保留，第一阶段不会启动这些功能。
 
@@ -180,7 +180,7 @@ dotnet run --artifacts-path artifacts/verification/BatteryRemainingTimeChecks --
 
 `BatteryRemainingTimeChecks` 用模拟电源数据检查时长格式和接电、充电、未知状态的降级，不调用电源接口或操作桌面。
 
-悬浮窗需要在实际桌面手动验证。检查最大化窗口是否使用整个工作区，单击和右键是否打开不同菜单，拖动后是否误开菜单，跨屏拖动后能否在重启时恢复位置，以及显示器断开后是否仍能看到图标。
+悬浮窗需要在实际桌面手动验证。可以在白色背景上分别切换深浅主题，观察阴影是否柔和、图标是否清晰。检查阴影范围内能否点击下方应用，跨屏拖动后阴影是否对齐，单击和右键是否打开不同菜单，拖动后是否误开菜单，以及重启或断开显示器后的位置。
 
 以下完整回归包含旧版模块和桌面交互检查，由用户按需运行，代理不批量执行。
 
@@ -208,7 +208,7 @@ src/WindowsTopBar/
   WindowsTopBar.csproj                   WPF 应用项目
   App.xaml / App.xaml.cs                 应用入口和启动窗口配置
   MainWindow.xaml / MainWindow.xaml.cs   悬浮窗布局、鼠标交互与窗口生命周期
-  FloatingWindow.cs                      显示器定位、工作区边界和窗口样式
+  FloatingWindow.cs                      显示器定位、工作区边界、窗口样式和阴影层管理
   AppStatusPanel.cs                      右侧动态应用图标的排列与溢出处理
   AppearanceSettings.cs                  本地配置读取与保存
   ShortcutDirectory.cs                   快捷方式目录与启动
@@ -223,7 +223,6 @@ src/WindowsTopBar/
   SystemShortcuts.cs                     快速设置和快捷键调用
   SystemStatus.cs / AudioStatus.cs       输入法、网络、电池和音量状态
   UsageReminder.cs / UsageSystemEvents.cs  连续使用计时与 Windows 会话、电源事件
-  WindowBackdrop.cs                      Windows 原生圆角和桌面亚克力
   app.manifest                           DPI 感知与运行权限
 tests/                                   中央布局、计时、配置、消息提醒与窗口回归检查
 docs/design/central-hub.md               中央入口的设计与验证要点

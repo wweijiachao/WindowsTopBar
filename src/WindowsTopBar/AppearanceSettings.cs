@@ -18,7 +18,9 @@ internal sealed record AppearanceSettings
     private const string DefaultWeChatOpenShortcut = "Ctrl+Alt+W";
 
     public TopBarTheme Theme { get; init; } = TopBarTheme.System;
-    public bool AcrylicEnabled { get; init; } = true;
+    // Keep the existing preference across the switch from native acrylic to WPF.
+    [JsonPropertyName("AcrylicEnabled")]
+    public bool TranslucentBackground { get; init; } = true;
     public bool UsageReminderEnabled { get; init; } = true;
 
     [JsonConverter(typeof(ReminderMinutesConverter))]

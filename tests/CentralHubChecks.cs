@@ -9,6 +9,8 @@ using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Effects;
 
 internal static class CentralHubChecks
 {
@@ -25,6 +27,19 @@ internal static class CentralHubChecks
         root.Arrange(new Rect(0, 0, window.Width, window.Height));
         Check(window.Width == 36 && window.Height == 36 && window.Topmost &&
             !window.ShowInTaskbar && !window.ShowActivated, "Unexpected floating window defaults.");
+        Check(window.AllowsTransparency && window.Background is SolidColorBrush { Color.A: 0 },
+            "The window outside the rounded face must stay transparent.");
+        var shadow = (Border)((DataTemplate)window.FindResource("ShadowTemplate")).LoadContent();
+        Check(!shadow.IsHitTestVisible && shadow.CornerRadius.TopLeft == 10 && shadow.Opacity == 0.15 &&
+            shadow.Effect is BlurEffect { Radius: 8 } && shadow.RenderTransform is TranslateTransform { Y: 1 } &&
+            shadow.Margin.Left >= 9 && hub.Effect == null, "Unexpected shadow or icon blur.");
+        var appearance = windowType.GetMethod("ApplyAppearance", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        foreach (var (dark, contrast) in new[] { (false, false), (true, true), (true, false) })
+        {
+            appearance.Invoke(window, [dark, true, contrast]);
+            Check(hub.BorderThickness == new Thickness(contrast ? 1 : 0) && (hub.BorderBrush != null) == contrast,
+                "Only high contrast should draw a border.");
+        }
         Check(layout.Visibility == Visibility.Collapsed && hub.Visibility == Visibility.Visible &&
             hub.ActualWidth == window.Width && hub.ActualHeight == window.Height,
             "The reminder button must fill the collapsed window.");

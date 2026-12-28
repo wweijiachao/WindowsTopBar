@@ -8,14 +8,45 @@
         Width="36"
         Height="36"
         WindowStyle="None"
+        AllowsTransparency="True"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
         ShowActivated="False"
         Topmost="True"
         ContextMenuService.IsEnabled="False"
-        Background="#F1EFEB"
+        Background="Transparent"
         Foreground="#33353A">
     <Window.Resources>
+        <CornerRadius x:Key="FloatingRadius">10</CornerRadius>
+        <DataTemplate x:Key="ShadowTemplate">
+            <!-- Blur the silhouette itself so clipping cannot expose a sharp black edge. -->
+            <Border Margin="12" CornerRadius="{StaticResource FloatingRadius}" Background="Black"
+                    IsHitTestVisible="False" Opacity="0.15">
+                <Border.RenderTransform>
+                    <TranslateTransform Y="1" />
+                </Border.RenderTransform>
+                <Border.Effect>
+                    <BlurEffect Radius="8" KernelType="Gaussian" RenderingBias="Quality" />
+                </Border.Effect>
+            </Border>
+        </DataTemplate>
+        <ControlTemplate x:Key="FloatingButtonTemplate" TargetType="Button">
+            <Grid>
+                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource FloatingRadius}" />
+                <Border x:Name="Highlight" Background="{TemplateBinding Foreground}"
+                        CornerRadius="{StaticResource FloatingRadius}" IsHitTestVisible="False" Opacity="0" />
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Grid>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="Highlight" Property="Opacity" Value="0.07" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter TargetName="Highlight" Property="Opacity" Value="0.12" />
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
         <DataTemplate x:Key="ShortcutIconTemplate">
             <Grid>
                 <TextBlock x:Name="Initial" Text="{Binding Initial}" FontWeight="Bold"
@@ -190,7 +221,9 @@
             </Grid>
         </Grid>
         <Button x:Name="CentralHubButton" Width="36" Height="36" Focusable="False" ContextMenuService.IsEnabled="True"
-                Style="{StaticResource StatusButton}" AutomationProperties.Name="WindowsTopBar 功能菜单"
+                Template="{StaticResource FloatingButtonTemplate}" Background="#F1EFEB" BorderThickness="0"
+                Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"
+                AutomationProperties.Name="WindowsTopBar 功能菜单"
                 AutomationProperties.HelpText="左键查看使用时间，按住拖动，右键设置或退出"
                 Click="CentralHub_Click" PreviewMouseLeftButtonDown="CentralHub_PreviewMouseLeftButtonDown"
                 PreviewMouseMove="CentralHub_PreviewMouseMove"
@@ -206,7 +239,7 @@
                         <MenuItem x:Name="LightThemeItem" Header="浅色" IsCheckable="True" Click="Theme_Click" />
                         <MenuItem x:Name="SystemThemeItem" Header="跟随主题" IsCheckable="True" Click="Theme_Click" />
                         <Separator />
-                        <MenuItem x:Name="AcrylicItem" Header="亚克力效果" IsCheckable="True" Click="Acrylic_Click" />
+                        <MenuItem x:Name="TranslucentItem" Header="半透明背景" IsCheckable="True" Click="Translucent_Click" />
                     </MenuItem>
                     <MenuItem x:Name="UsageReminderEnabledItem" Header="使用提醒" IsCheckable="True"
                               Click="UsageReminderEnabled_Click" />

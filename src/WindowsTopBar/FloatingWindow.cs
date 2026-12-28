@@ -1,6 +1,11 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
 
 namespace WindowsTopBar;
 
@@ -18,7 +23,7 @@ internal readonly record struct FloatingPosition([property: JsonRequired] int X,
     }
 }
 
-internal sealed class FloatingWindow
+internal sealed class FloatingWindow : IDisposable
 {
     private const uint MonitorDefaultToPrimary = 1;
     private const uint MonitorDefaultToNearest = 2;
@@ -26,6 +31,8 @@ internal sealed class FloatingWindow
     private const int DwmCloaked = 14;
     private const int SnapEdgeToleranceDip = 16;
     private const int GwlExStyle = -20;
+    private const int WsPopup = unchecked((int)0x80000000);
+    private const int WsExTransparent = 0x00000020;
     private const int WsExTopmost = 0x00000008;
     private const int WsExToolWindow = 0x00000080;
     private const int WsExAppWindow = 0x00040000;
@@ -35,11 +42,14 @@ internal sealed class FloatingWindow
     private const uint SwpNoZOrder = 0x0004;
     private const uint SwpNoActivate = 0x0010;
     private const uint SwpFrameChanged = 0x0020;
+    private const uint SwpShowWindow = 0x0040;
     private const uint SwpAsyncWindowPos = 0x4000;
     private static readonly IsWindowArrangedCallback? IsWindowArranged = LoadIsWindowArranged();
 
     private readonly nint _handle;
     private FloatingPosition? _position;
+    private HwndSource? _shadow;
+    private double _shadowMargin;
 
     public FloatingWindow(nint handle)
     {
@@ -50,6 +60,103 @@ internal sealed class FloatingWindow
     }
 
     public void RestorePosition() => PlaceWindow(afterDrag: false);
+
+    // A painted shadow has nonzero alpha. Give it its own click-through surface so
+    // the main window's input bounds and persisted coordinates stay unchanged.
+    public void SetShadow(DataTemplate? template)
+    {
+        if (template is null)
+        {
+            RemoveShadow();
+            return;
+        }
+        if (_shadow is not null) return;
+
+        try
+        {
+            var caster = (Border)template.LoadContent();
+            _shadowMargin = caster.Margin.Left;
+            if (ReadShadowBounds() is not { } bounds) return;
+            var layer = new Grid { IsHitTestVisible = false, Children = { caster } };
+            layer.SizeChanged += (_, e) =>
+                layer.Clip = CreateShadowClip(e.NewSize, caster.Margin.Left, caster.CornerRadius.TopLeft);
+
+            // Create on the owner's monitor so the first layout uses the right DPI.
+            var parameters = new HwndSourceParameters("WindowsTopBar.Shadow",
+                bounds.Right - bounds.Left, bounds.Bottom - bounds.Top)
+            {
+                PositionX = bounds.Left,
+                PositionY = bounds.Top,
+                ParentWindow = _handle,
+                WindowStyle = WsPopup,
+                ExtendedWindowStyle = WsExToolWindow | WsExNoActivate | WsExTransparent,
+                UsesPerPixelOpacity = true
+            };
+            _shadow = new HwndSource(parameters);
+            _shadow.RootVisual = layer;
+            if (!SetWindowPos(_shadow.Handle, 0, 0, 0, 0, 0,
+                SwpNoMove | SwpNoSize | SwpNoActivate | SwpNoZOrder | SwpShowWindow))
+            {
+                Trace.TraceWarning("Could not show the floating shadow.");
+                RemoveShadow();
+            }
+        }
+        catch (Exception error) when (error is Win32Exception or InvalidOperationException or COMException)
+        {
+            Trace.TraceWarning("Could not create the floating shadow: {0}", error.Message);
+            RemoveShadow();
+        }
+    }
+
+    // The owned popup sits above the button. Exclude the entire rounded face,
+    // including the icon, so that only the outer part of the shadow is visible.
+    internal static Geometry CreateShadowClip(Size size, double margin, double radius)
+    {
+        var outer = new System.Windows.Rect(size);
+        var face = System.Windows.Rect.Inflate(outer, -margin, -margin);
+        if (face.IsEmpty) return Geometry.Empty;
+        return new CombinedGeometry(GeometryCombineMode.Exclude,
+            new RectangleGeometry(outer), new RectangleGeometry(face, radius, radius));
+    }
+
+    private Rect? ReadShadowBounds()
+    {
+        var dpi = GetDpiForWindow(_handle);
+        if (dpi == 0 || !GetWindowRect(_handle, out var body))
+        {
+            Trace.TraceWarning("Could not measure the floating window for its shadow.");
+            return null;
+        }
+        return ShadowBounds(body, _shadowMargin, dpi);
+    }
+
+    private static Rect ShadowBounds(Rect body, double marginDip, uint dpi)
+    {
+        var margin = (int)Math.Round(marginDip * dpi / 96);
+        return new(body.Left - margin, body.Top - margin, body.Right + margin, body.Bottom + margin);
+    }
+
+    public void SyncShadow()
+    {
+        if (_shadow is null) return;
+
+        if (ReadShadowBounds() is not { } bounds ||
+            !SetWindowPos(_shadow.Handle, 0, bounds.Left, bounds.Top,
+                bounds.Right - bounds.Left, bounds.Bottom - bounds.Top, SwpNoActivate | SwpNoZOrder))
+        {
+            Trace.TraceWarning("Could not position the floating shadow.");
+            RemoveShadow();
+        }
+    }
+
+    private void RemoveShadow()
+    {
+        var shadow = _shadow;
+        _shadow = null;
+        shadow?.Dispose();
+    }
+
+    public void Dispose() => RemoveShadow();
 
     public void FinishDrag()
     {

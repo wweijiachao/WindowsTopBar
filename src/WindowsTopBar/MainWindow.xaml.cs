@@ -26,8 +26,9 @@ public partial class MainWindow : Window
     private const int ScClose = 0xF060;
     private const int MaNoActivate = 3;
     private const int WmThemeChanged = 0x031A;
-    private const int WmDwmCompositionChanged = 0x031E;
-    private const byte AcrylicTintOpacity = 180;
+    private const int WmMove = 0x0003;
+    private const int WmSize = 0x0005;
+    private const byte TranslucentAlpha = 240;
     private const string PersonalizeKey = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
     private static readonly Color LightBackground = Color.FromRgb(241, 239, 235);
     private static readonly Color DarkBackground = Color.FromRgb(38, 39, 41);
@@ -86,6 +87,7 @@ public partial class MainWindow : Window
         _inputTimer.Tick += RefreshInputIndicator;
         Loaded += (_, _) =>
         {
+            UpdateShadow();
             if (BarLayout.IsVisible && _source is not null)
             {
                 _messengers.ForegroundWindowChanged += OnMessengerForegroundChanged;
@@ -146,6 +148,7 @@ public partial class MainWindow : Window
         _clock.Tick -= RefreshClock;
         _pendingPosition?.Abort();
         _pendingAppearance?.Abort();
+        _floatingWindow?.Dispose();
         _messengers.ForegroundWindowChanged -= OnMessengerForegroundChanged;
         _messengers.Dispose();
         _source?.RemoveHook(OnWindowMessage);
@@ -155,18 +158,15 @@ public partial class MainWindow : Window
     {
         var dark = _settings.Theme == TopBarTheme.Dark ||
             (_settings.Theme == TopBarTheme.System && Registry.GetValue(PersonalizeKey, "SystemUsesLightTheme", 1) is 0);
-        ApplyAppearance(dark, _settings.AcrylicEnabled, SystemParameters.HighContrast);
+        ApplyAppearance(dark, _settings.TranslucentBackground, SystemParameters.HighContrast);
+        if (IsLoaded) UpdateShadow();
     }
 
-    private void ApplyAppearance(bool dark, bool acrylicEnabled, bool highContrast)
-    {
-        if (_source is null)
-        {
-            return;
-        }
+    private void UpdateShadow() =>
+        _floatingWindow?.SetShadow(SystemParameters.HighContrast ? null : (DataTemplate)FindResource("ShadowTemplate"));
 
-        var useTint = acrylicEnabled && !highContrast;
-        var nativeAcrylic = WindowBackdrop.Apply(_source, useTint, dark);
+    private void ApplyAppearance(bool dark, bool translucent, bool highContrast)
+    {
         var background = dark ? DarkBackground : LightBackground;
         Foreground = highContrast ? SystemColors.WindowTextBrush : FrozenBrush(dark ? LightText : DarkText);
         UsageReminderSolid.Fill = highContrast ? SystemColors.WindowTextBrush : FrozenBrush(dark
@@ -174,8 +174,11 @@ public partial class MainWindow : Window
             : Color.FromRgb(148, 99, 30));
         ClashVergeTunDot.Stroke = highContrast ? SystemColors.WindowBrush : FrozenBrush(background);
 
-        if (nativeAcrylic) background.A = AcrylicTintOpacity;
-        Background = highContrast ? SystemColors.WindowBrush : FrozenBrush(background);
+        if (translucent) background.A = TranslucentAlpha;
+        CentralHubButton.Background = highContrast ? SystemColors.WindowBrush : FrozenBrush(background);
+        CentralHubButton.BorderThickness = new Thickness(highContrast ? 1 : 0);
+        CentralHubButton.BorderBrush = highContrast ? SystemColors.WindowTextBrush : null;
+        TranslucentItem.IsEnabled = !highContrast;
     }
 
     private static SolidColorBrush FrozenBrush(Color color)
@@ -213,6 +216,11 @@ public partial class MainWindow : Window
             UpdateUsageReminder(now);
         }
 
+        if (!_closing && message is WmMove or WmSize)
+        {
+            _floatingWindow?.SyncShadow();
+        }
+
         if (!_closing && (message is WmDisplayChange or WmDpiChanged ||
             (message == WmSettingChange && wParam == SpiSetWorkArea)))
         {
@@ -221,6 +229,7 @@ public partial class MainWindow : Window
             {
                 _pendingPosition = null;
                 if (!_dragging) _floatingWindow?.RestorePosition();
+                _floatingWindow?.SyncShadow();
             }, DispatcherPriority.Loaded);
         }
 
@@ -230,7 +239,7 @@ public partial class MainWindow : Window
             RefreshClock(this, EventArgs.Empty);
         }
 
-        if (!_closing && message is WmSettingChange or WmThemeChanged or WmDwmCompositionChanged)
+        if (!_closing && message is WmSettingChange or WmThemeChanged)
         {
             _pendingAppearance ??= Dispatcher.InvokeAsync(() =>
             {
@@ -849,8 +858,8 @@ public partial class MainWindow : Window
         SaveAppearance(_settings with { Theme = theme });
     }
 
-    private void Acrylic_Click(object sender, RoutedEventArgs e) =>
-        SaveAppearance(_settings with { AcrylicEnabled = AcrylicItem.IsChecked });
+    private void Translucent_Click(object sender, RoutedEventArgs e) =>
+        SaveAppearance(_settings with { TranslucentBackground = TranslucentItem.IsChecked });
 
     private void SaveAppearance(AppearanceSettings updated)
     {
@@ -865,7 +874,8 @@ public partial class MainWindow : Window
         updated = saved with
         {
             Theme = updated.Theme != _settings.Theme ? updated.Theme : saved.Theme,
-            AcrylicEnabled = updated.AcrylicEnabled != _settings.AcrylicEnabled ? updated.AcrylicEnabled : saved.AcrylicEnabled,
+            TranslucentBackground = updated.TranslucentBackground != _settings.TranslucentBackground
+                ? updated.TranslucentBackground : saved.TranslucentBackground,
             UsageReminderEnabled = updated.UsageReminderEnabled != _settings.UsageReminderEnabled
                 ? updated.UsageReminderEnabled : saved.UsageReminderEnabled
         };
@@ -877,7 +887,8 @@ public partial class MainWindow : Window
             return;
         }
 
-        var appearanceChanged = updated.Theme != _settings.Theme || updated.AcrylicEnabled != _settings.AcrylicEnabled;
+        var appearanceChanged = updated.Theme != _settings.Theme ||
+            updated.TranslucentBackground != _settings.TranslucentBackground;
         _settings = updated;
         var now = UsageSystemEvents.AwakeMilliseconds;
         _usageReminder.SetEnabled(_settings.UsageReminderEnabled, now);
@@ -894,7 +905,7 @@ public partial class MainWindow : Window
         DarkThemeItem.IsChecked = _settings.Theme == TopBarTheme.Dark;
         LightThemeItem.IsChecked = _settings.Theme == TopBarTheme.Light;
         SystemThemeItem.IsChecked = _settings.Theme == TopBarTheme.System;
-        AcrylicItem.IsChecked = _settings.AcrylicEnabled;
+        TranslucentItem.IsChecked = _settings.TranslucentBackground;
         UsageReminderEnabledItem.IsChecked = _settings.UsageReminderEnabled;
     }
 }
