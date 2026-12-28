@@ -50,16 +50,15 @@ internal sealed class FloatingWindow : IDisposable
     private FloatingPosition? _position;
     private HwndSource? _shadow;
     private double _shadowMargin;
+    public System.Windows.Rect WorkArea { get; private set; } = System.Windows.Rect.Empty;
 
     public FloatingWindow(nint handle)
     {
         _handle = handle;
         ApplyToolWindowStyle();
         _position = AppearanceSettings.LoadPosition(AppearanceSettings.PositionPath);
-        RestorePosition();
+        ApplyLayout(false, false, 0, 0);
     }
-
-    public void RestorePosition() => PlaceWindow(afterDrag: false);
 
     // A painted shadow has nonzero alpha. Give it its own click-through surface so
     // the main window's input bounds and persisted coordinates stay unchanged.
@@ -158,23 +157,28 @@ internal sealed class FloatingWindow : IDisposable
 
     public void Dispose() => RemoveShadow();
 
-    public void FinishDrag()
+    public FloatingLayout? ApplyLayout(bool showToggle, bool expanded, double contentWidth, int pinCount,
+        bool afterDrag = false, bool hubOnRight = false)
     {
-        if (PlaceWindow(afterDrag: true) is { } position && position != _position)
+        var dpi = GetDpiForWindow(_handle);
+        if (dpi == 0 || !GetWindowRect(_handle, out var current))
         {
-            _position = position;
-            AppearanceSettings.TrySavePosition(AppearanceSettings.PositionPath, position);
+            Trace.TraceWarning("Could not measure the floating window.");
+            return null;
         }
-    }
-
-    private FloatingPosition? PlaceWindow(bool afterDrag)
-    {
-        // On drop, use the screen containing most of the window. When restoring, a
-        // disconnected screen falls back to the primary display without changing the file.
-        var monitor = afterDrag
-            ? MonitorFromWindow(_handle, MonitorDefaultToNearest)
-            : MonitorFromPoint(_position ?? default, 0);
         var desired = _position;
+        if (afterDrag)
+        {
+            var hubX = hubOnRight ? current.Right - FloatingLayout.HubGroupWidth(dpi) : current.Left;
+            desired = new FloatingPosition(hubX, current.Top);
+        }
+        var probe = desired ?? default;
+        if (afterDrag)
+        {
+            var offset = (int)Math.Round(FloatingLayout.HubSize * dpi / 192);
+            probe = new FloatingPosition(probe.X + offset, probe.Y + offset);
+        }
+        var monitor = MonitorFromPoint(probe, afterDrag ? MonitorDefaultToNearest : 0);
         if (monitor == 0)
         {
             monitor = MonitorFromPoint(default, MonitorDefaultToPrimary);
@@ -182,20 +186,32 @@ internal sealed class FloatingWindow : IDisposable
         }
 
         var info = new MonitorInfo { Size = (uint)Marshal.SizeOf<MonitorInfo>() };
-        if (monitor == 0 || !GetMonitorInfoW(monitor, ref info) || !GetWindowRect(_handle, out var current))
+        if (monitor == 0 || !GetMonitorInfoW(monitor, ref info))
         {
             Trace.TraceWarning("Could not determine the floating window or monitor bounds.");
             return null;
         }
 
         var area = info.WorkArea;
-        var origin = new FloatingPosition(current.Left, current.Top);
-        var target = FloatingPosition.Place(afterDrag ? origin : desired,
-            current.Right - current.Left, current.Bottom - current.Top, area.Left, area.Top, area.Right, area.Bottom);
-        if (target != origin && !SetWindowPos(_handle, 0, target.X, target.Y, 0, 0, SwpNoSize | SwpNoActivate | SwpNoZOrder))
+        WorkArea = new System.Windows.Rect(area.Left, area.Top, area.Right - area.Left, area.Bottom - area.Top);
+        var target = FloatingLayout.Calculate(desired, area.Left, area.Top, area.Right, area.Bottom,
+            dpi, showToggle, expanded, contentWidth, pinCount);
+        if ((target.X != current.Left || target.Y != current.Top ||
+            target.Width != current.Right - current.Left || target.Height != current.Bottom - current.Top) &&
+            !SetWindowPos(_handle, 0, target.X, target.Y, target.Width, target.Height, SwpNoActivate | SwpNoZOrder))
         {
             Trace.TraceWarning("Could not move the floating window.");
             return null;
+        }
+        if (afterDrag)
+        {
+            var anchor = FloatingPosition.Place(desired, target.Height, target.Height,
+                area.Left, area.Top, area.Right, area.Bottom);
+            if (anchor != _position)
+            {
+                _position = anchor;
+                AppearanceSettings.TrySavePosition(AppearanceSettings.PositionPath, anchor);
+            }
         }
         return target;
     }

@@ -58,8 +58,11 @@ public partial class MainWindow : Window
     };
     private HwndSource? _source;
     private FloatingWindow? _floatingWindow;
-    private Point _pressPoint;
+    private Point? _pressPoint;
     private bool _dragging;
+    private bool _expanded;
+    private bool _opensLeft;
+    private bool _messengersRegistered;
     private DispatcherOperation? _pendingPosition;
     private DispatcherOperation? _pendingAppearance;
     private AppearanceSettings _settings;
@@ -88,15 +91,6 @@ public partial class MainWindow : Window
         Loaded += (_, _) =>
         {
             UpdateShadow();
-            if (BarLayout.IsVisible && _source is not null)
-            {
-                _messengers.ForegroundWindowChanged += OnMessengerForegroundChanged;
-                _messengers.Register(_source.Handle);
-                _shortcutApplications.RememberForeground(_messengers.InteractionForegroundWindow);
-                RefreshClock(this, EventArgs.Empty);
-                _inputTimer.Start();
-                RefreshInputIndicator(this, EventArgs.Empty);
-            }
             _statusTimer.Start();
             RefreshStatus(this, EventArgs.Empty);
         };
@@ -175,9 +169,9 @@ public partial class MainWindow : Window
         ClashVergeTunDot.Stroke = highContrast ? SystemColors.WindowBrush : FrozenBrush(background);
 
         if (translucent) background.A = TranslucentAlpha;
-        CentralHubButton.Background = highContrast ? SystemColors.WindowBrush : FrozenBrush(background);
-        CentralHubButton.BorderThickness = new Thickness(highContrast ? 1 : 0);
-        CentralHubButton.BorderBrush = highContrast ? SystemColors.WindowTextBrush : null;
+        Surface.Background = highContrast ? SystemColors.WindowBrush : FrozenBrush(background);
+        Surface.BorderThickness = new Thickness(highContrast ? 1 : 0);
+        Surface.BorderBrush = highContrast ? SystemColors.WindowTextBrush : null;
         TranslucentItem.IsEnabled = !highContrast;
     }
 
@@ -197,7 +191,7 @@ public partial class MainWindow : Window
             return 0;
         }
 
-        if (!_closing && _messengers.ReadFlash(message, wParam, lParam) is { } messenger)
+        if (!_closing && _messengers.ReadFlash(message, wParam, lParam) is { } messenger && _expanded)
         {
             FlashMessenger(messenger);
         }
@@ -225,15 +219,10 @@ public partial class MainWindow : Window
             (message == WmSettingChange && wParam == SpiSetWorkArea)))
         {
             // Recheck the physical bounds once WPF has applied the new monitor's DPI.
-            _pendingPosition ??= Dispatcher.InvokeAsync(() =>
-            {
-                _pendingPosition = null;
-                if (!_dragging) _floatingWindow?.RestorePosition();
-                _floatingWindow?.SyncShadow();
-            }, DispatcherPriority.Loaded);
+            QueueLayout();
         }
 
-        if (BarLayout.IsVisible && (message == WmTimeChange ||
+        if (_expanded && (message == WmTimeChange ||
             (message == UsageSystemEvents.WmPowerBroadcast && wParam == UsageSystemEvents.PbtApmResumeAutomatic)))
         {
             RefreshClock(this, EventArgs.Empty);
@@ -254,7 +243,7 @@ public partial class MainWindow : Window
     private async void RefreshStatus(object? sender, EventArgs e)
     {
         RefreshUsageReminder();
-        if (!BarLayout.IsVisible) return;
+        if (!_expanded) return;
         if (_shortcutRead.IsCompleted) _shortcutRead = RefreshShortcutsAsync();
         if (_statusRefreshPending)
         {
@@ -416,54 +405,157 @@ public partial class MainWindow : Window
         }
     }
 
-    private void BarBackground_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) =>
-        _floatingWindow?.ActivateWindowBelow((int)PointToScreen(e.GetPosition(this)).X);
-
-    private void CentralHub_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e) =>
-        _pressPoint = e.GetPosition(this);
-
-    private void CentralHub_PreviewMouseMove(object sender, MouseEventArgs e)
+    private void Window_MouseOverChanged(object sender, MouseEventArgs e)
     {
-        if (_dragging || !CentralHubButton.IsMouseCaptured || e.LeftButton != MouseButtonState.Pressed)
+        if (!_expanded && !_dragging) QueueLayout();
+    }
+
+    private void WindowSwitch_Click(object sender, RoutedEventArgs e) =>
+        _floatingWindow?.ActivateWindowBelow((int)PointToScreen(Mouse.GetPosition(this)).X);
+
+    private void Expand_Click(object sender, RoutedEventArgs e)
+    {
+        if (_dragging || _closing) return;
+        _expanded = !_expanded;
+        BarHost.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
+        if (_expanded)
+        {
+            // Register once. The recent foreground window is also needed by shortcut clicks.
+            if (!_messengersRegistered && _source is not null)
+            {
+                _messengers.ForegroundWindowChanged += OnMessengerForegroundChanged;
+                _messengers.Register(_source.Handle);
+                _messengersRegistered = true;
+            }
+            _shortcutApplications.RememberForeground(_messengers.InteractionForegroundWindow);
+            RefreshClock(this, EventArgs.Empty);
+            _inputTimer.Start();
+            RefreshInputIndicator(this, EventArgs.Empty);
+            RefreshStatus(this, EventArgs.Empty);
+        }
+        else
+        {
+            _clock.Stop();
+            _inputTimer.Stop();
+            StopMessengerFlash(Messenger.QQ);
+            StopMessengerFlash(Messenger.WeChat);
+            foreach (var menu in _menuOpenedAt.Keys.ToArray()) menu.IsOpen = false;
+        }
+        ApplyLayout();
+    }
+
+    private void Strip_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var radius = Surface.CornerRadius.TopLeft;
+        Strip.Clip = new RectangleGeometry(new Rect(e.NewSize), radius, radius);
+    }
+
+    private void Content_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (_expanded && e.WidthChanged) QueueLayout();
+    }
+
+    private void QueueLayout()
+    {
+        if (_closing) return;
+        _pendingPosition ??= Dispatcher.InvokeAsync(() =>
+        {
+            _pendingPosition = null;
+            ApplyLayout();
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void ApplyLayout(bool afterDrag = false, bool refreshMenu = true)
+    {
+        if (_closing || _dragging || _floatingWindow is null) return;
+        var showToggle = _expanded || IsMouseOver;
+        var contentWidth = showToggle ? MeasureControls() : 0;
+        var layout = _floatingWindow.ApplyLayout(showToggle, _expanded, contentWidth,
+            _shortcuts.Pinned.Length, afterDrag, _opensLeft);
+        if (layout is not { } result) return;
+
+        _opensLeft = result.OpensLeft;
+        var dock = _opensLeft ? Dock.Right : Dock.Left;
+        DockPanel.SetDock(HubGroup, dock);
+        ExpandButton.Visibility = showToggle ? Visibility.Visible : Visibility.Collapsed;
+        ArrowDirection.ScaleX = _expanded == _opensLeft ? 1 : -1;
+        AutomationProperties.SetName(ExpandButton, _expanded ? "收起" : "展开");
+        if (_expanded && result.VisiblePins != _visiblePins)
+        {
+            SetVisiblePins(result.VisiblePins);
+            if (refreshMenu && _shortcutsMenu is { IsOpen: true } menu) PopulateShortcutsMenu(menu);
+        }
+        _floatingWindow.SyncShadow();
+    }
+
+    private double MeasureControls()
+    {
+        if (ClockText.Text.Length == 0)
+            ClockText.Text = DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture);
+        AppSeparator.Visibility = QQButton.Visibility == Visibility.Visible ||
+            WeChatButton.Visibility == Visibility.Visible || ClashVergeButton.Visibility == Visibility.Visible
+            ? Visibility.Visible : Visibility.Collapsed;
+        var available = new Size(double.PositiveInfinity, FloatingLayout.HubSize);
+        AppStatusArea.Measure(available);
+        SystemArea.Measure(available);
+        return WindowSwitchArea.Width + ShortcutsButton.Width +
+            AppStatusArea.DesiredSize.Width + SystemArea.DesiredSize.Width;
+    }
+
+    private void Window_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _pressPoint = Strip.IsMouseOver ? e.GetPosition(this) : null;
+    }
+
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonDown(e);
+        // ButtonBase captures its own press. Keep receiving moves on text and gaps too.
+        if (!e.Handled && _pressPoint.HasValue) CaptureMouse();
+    }
+
+    private void Window_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        _pressPoint = null;
+        if (IsMouseCaptured) ReleaseMouseCapture();
+    }
+
+    private void Window_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (_dragging || _pressPoint is not { } press || !IsMouseCaptureWithin ||
+            e.LeftButton != MouseButtonState.Pressed)
             return;
 
-        var delta = e.GetPosition(this) - _pressPoint;
+        var delta = e.GetPosition(this) - press;
         if (!ExceedsDragThreshold(delta, SystemParameters.MinimumHorizontalDragDistance,
             SystemParameters.MinimumVerticalDragDistance))
             return;
 
         // Cancel the pending button click before Windows enters its modal move loop.
         e.Handled = true;
+        _pressPoint = null;
         _dragging = true;
         try
         {
-            CentralHubButton.ReleaseMouseCapture();
+            Mouse.Capture(null);
             if (Mouse.LeftButton != MouseButtonState.Pressed) return;
             DragMove();
-            if (!_closing) _floatingWindow?.FinishDrag();
         }
         finally
         {
             _dragging = false;
         }
+        ApplyLayout(afterDrag: true);
     }
 
     internal static bool ExceedsDragThreshold(Vector delta, double horizontal, double vertical) =>
         Math.Abs(delta.X) >= horizontal || Math.Abs(delta.Y) >= vertical;
 
-    private void BarLayout_SizeChanged(object sender, SizeChangedEventArgs e) => ReserveCentralHubSpace();
-
-    private void ReserveCentralHubSpace()
+    private void SetVisiblePins(int count)
     {
-        var buttonRight = (BarLayout.ActualWidth + CentralHubButton.Width) / 2;
-        AppStatusArea.ReserveLeft(Math.Max(0, buttonRight - ShortcutsButton.Width));
-        var space = buttonRight - CentralHubButton.Width - ShortcutsButton.Width;
-        _visiblePins = Math.Min(_shortcuts.Pinned.Length,
-            (int)Math.Max(0, Math.Floor(Math.Min(space, AppStatusArea.ActualWidth) / 33)));
-        PinnedShortcutsArea.Width = _visiblePins * 33;
+        _visiblePins = count;
         for (var i = 0; i < PinnedShortcutsArea.Children.Count; i++)
             PinnedShortcutsArea.Children[i].Visibility = i < _visiblePins ? Visibility.Visible : Visibility.Collapsed;
-        if (_shortcutsMenu is { IsOpen: true } menu) PopulateShortcutsMenu(menu);
     }
 
     private async Task RefreshShortcutsAsync(bool force = false)
@@ -485,7 +577,7 @@ public partial class MainWindow : Window
             {
                 var button = new Button
                 {
-                    Width = 33,
+                    Width = FloatingLayout.PinWidth,
                     Content = entry,
                     ContentTemplate = (DataTemplate)FindResource("ShortcutIconTemplate"),
                     ToolTip = entry.Name,
@@ -497,8 +589,10 @@ public partial class MainWindow : Window
                 button.Click += (_, _) => LaunchShortcut(entry, _messengers.InteractionForegroundWindow);
                 PinnedShortcutsArea.Children.Add(button);
             }
+            SetVisiblePins(Math.Min(_visiblePins, snapshot.Pinned.Length));
+            ApplyLayout(refreshMenu: false);
         }
-        ReserveCentralHubSpace();
+        if (_shortcutsMenu is { IsOpen: true } menu) PopulateShortcutsMenu(menu);
     }
 
     private void Shortcuts_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -723,10 +817,11 @@ public partial class MainWindow : Window
         _openingQuickSettings = true;
         try
         {
-            var corner = PointToScreen(new Point(ActualWidth, ActualHeight));
+            var strip = new Rect(PointToScreen(new Point()), PointToScreen(new Point(ActualWidth, ActualHeight)));
+            var workArea = _floatingWindow?.WorkArea ?? Rect.Empty;
             var gap = (int)Math.Round(8 * VisualTreeHelper.GetDpi(this).DpiScaleY);
             var token = _windowLifetime.Token;
-            await Task.Run(() => SystemShortcuts.OpenQuickSettings((int)corner.X, (int)corner.Y, gap, token));
+            await Task.Run(() => SystemShortcuts.OpenQuickSettings(strip, workArea, gap, token));
         }
         finally
         {
@@ -736,7 +831,7 @@ public partial class MainWindow : Window
 
     private async void RefreshInputIndicator(object? sender, EventArgs e)
     {
-        if (_inputRefreshPending)
+        if (_inputRefreshPending || !_expanded || _closing)
         {
             return;
         }
@@ -761,6 +856,7 @@ public partial class MainWindow : Window
 
     private void RefreshClock(object? sender, EventArgs e)
     {
+        if (!_expanded || _closing) return;
         var now = DateTime.Now;
         ClockText.Text = now.ToString("HH:mm", CultureInfo.InvariantCulture);
         ClockArea.ToolTip = now.ToString("yyyy年M月d日 dddd", CultureInfo.GetCultureInfo("zh-CN"));

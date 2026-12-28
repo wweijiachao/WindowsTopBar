@@ -1,0 +1,74 @@
+#:property TargetFramework=net10.0-windows
+#:property UseWPF=true
+#:property PublishAot=false
+#:property UseAppHost=false
+#:property Nullable=enable
+
+using System;
+using System.IO;
+using System.Reflection;
+using System.Windows;
+
+// All coordinates and control sizes are synthetic. No windows or native calls.
+var assembly = Assembly.LoadFrom(Path.GetFullPath(args[0]));
+var position = assembly.GetType("WindowsTopBar.FloatingPosition", true)!;
+var layout = assembly.GetType("WindowsTopBar.FloatingLayout", true)!;
+var calculate = layout.GetMethod("Calculate")!;
+var origin = assembly.GetType("WindowsTopBar.SystemShortcuts", true)!
+    .GetMethod("PanelOrigin", BindingFlags.Static | BindingFlags.NonPublic)!;
+
+Check(Layout(100, false, false) == (100, 36, false, 0), "Collapsed hub");
+Check(Layout(100, true, false) == (100, 58, false, 0), "Right hover");
+Check(Layout(100, true, true) == (100, 324, false, 2), "Right expansion");
+Check(Layout(964, true, false) == (942, 58, true, 0), "Left hover");
+Check(Layout(964, true, true) == (676, 324, true, 2), "Left expansion");
+Check(Layout(964, false, false) == (964, 36, false, 0), "Anchor after collapse");
+Check(Layout(676, true, true) == (676, 324, false, 2), "Exact right fit");
+Check(Layout(677, true, true) == (411, 324, true, 2), "One pixel short");
+Check(Layout(900, true, false) == (900, 58, true, 0), "Left hover with space for the toggle");
+Check(Layout(900, true, true) == (634, 324, true, 2), "Only the content extends left");
+Check(Layout(950, true, false) == (942, 58, true, 0), "Shift only the missing eight pixels");
+Check(Layout(950, false, false) == (950, 36, false, 0), "Remove temporary shift");
+Check(Layout(100, true, true, 0, 200.2) == (100, 259, false, 0), "Fractional content rounding");
+Check(Layout(100, true, true, 2, 236) == (100, 360, false, 2), "One more running app");
+Check(Layout(100, true, true, 2, 200, 144) == (100, 486, false, 2), "Scaled width");
+Check(Layout(-100, true, true, 2, 200, 96, -1000, 0) == (-366, 324, true, 2), "Negative monitor");
+Check(Layout(482, true, true, 100) == (482, 489, false, 7), "Only whole pins fit");
+Check(Layout(185, true, true, 12, 200, 96, 0, 400) == (0, 258, true, 0), "Shift strip in narrow workspace");
+Check(Layout(0, true, true, 12, 200, 96, 0, 220) == (0, 220, false, 0), "Scale fixed controls as last resort");
+
+foreach (var dpi in new uint[] { 96, 120, 144, 192 })
+foreach (var pins in new[] { 0, 1, 4, 50 })
+for (var x = -1920; x <= -72; x += 19)
+{
+    var result = Layout(x, true, true, pins, 320.3, dpi, -1920, 0);
+    var group = (int)Math.Ceiling(58 * dpi / 96d);
+    var actual = result.left ? result.x + result.width - group : result.x;
+    Check(actual == Math.Min(x, -group) && result.x >= -1920 && result.x + result.width <= 0, "Anchor or screen boundary");
+    Check(result.pins >= 0 && result.pins <= pins, "Pin count");
+    Check(result.width == (int)Math.Ceiling((378.3 + 33 * result.pins) * dpi / 96d), "Unused or clipped space");
+}
+
+var workArea = new Rect(-1000, 0, 1000, 800);
+Check(Panel(-950, 12, 300) == new Point(-1000, 56), "Quick settings near left edge");
+Check(Panel(-350, 764, 300) == new Point(-408, 456), "Quick settings above strip");
+Check(Panel(-350, 380, 600) is null, "Leave system placement if neither side fits");
+Console.WriteLine("Floating layout, overflow, anchoring and quick settings checks passed.");
+
+Point? Panel(int x, int y, int height) => (Point?)origin.Invoke(null,
+    [new Rect(x, y, 350, 36), workArea, new Size(400, height), 8]);
+
+(int x, int width, bool left, int pins) Layout(int x, bool hover, bool expanded,
+    int pins = 2, double content = 200, uint dpi = 96, int start = 0, int end = 1000)
+{
+    var anchor = Activator.CreateInstance(position, x, 25)!;
+    var result = calculate.Invoke(null, [anchor, start, 0, end, 800, dpi, hover, expanded, content, pins])!;
+    T Get<T>(string name) => (T)layout.GetProperty(name)!.GetValue(result)!;
+    Check(Get<int>("Y") == 25, "Vertical drift");
+    return (Get<int>("X"), Get<int>("Width"), Get<bool>("OpensLeft"), Get<int>("VisiblePins"));
+}
+
+static void Check(bool condition, string scenario)
+{
+    if (!condition) throw new InvalidOperationException(scenario);
+}

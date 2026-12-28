@@ -21,7 +21,7 @@ internal static class SystemShortcuts
         (ModifierKeys.Windows, LeftWindows)
     ];
 
-    public static async Task OpenQuickSettings(int right, int top, int gap, CancellationToken cancellationToken)
+    public static async Task OpenQuickSettings(Rect strip, Rect workArea, int gap, CancellationToken cancellationToken)
     {
         if (IsQuickSettings(GetForegroundWindow()))
         {
@@ -42,7 +42,7 @@ internal static class SystemShortcuts
             {
                 await Task.Delay(90, cancellationToken).ConfigureAwait(false);
                 var panel = GetForegroundWindow();
-                if (IsQuickSettings(panel) && TryPositionPanel(panel, right, top, gap))
+                if (IsQuickSettings(panel) && TryPositionPanel(panel, strip, workArea, gap))
                 {
                     return;
                 }
@@ -89,7 +89,17 @@ internal static class SystemShortcuts
         return true;
     }
 
-    private static bool TryPositionPanel(nint window, int right, int top, int gap)
+    internal static Point? PanelOrigin(Rect strip, Rect workArea, Size panel, int gap)
+    {
+        if (workArea.IsEmpty || panel.Width > workArea.Width) return null;
+        var x = Math.Clamp(strip.Right - gap - panel.Width, workArea.Left, workArea.Right - panel.Width);
+        var below = strip.Bottom + gap;
+        if (below + panel.Height <= workArea.Bottom) return new Point(x, below);
+        var above = strip.Top - gap - panel.Height;
+        return above >= workArea.Top ? new Point(x, above) : null;
+    }
+
+    private static bool TryPositionPanel(nint window, Rect strip, Rect workArea, int gap)
     {
         try
         {
@@ -106,9 +116,11 @@ internal static class SystemShortcuts
                 return false;
             }
 
+            // Keep the system placement when neither side has room.
+            if (PanelOrigin(strip, workArea, bounds.Size, gap) is not { } origin) return true;
             const uint noResizeNoZOrderNoActivate = 0x0015;
-            return SetWindowPos(window, 0, host.Left + right - gap - (int)bounds.Right,
-                host.Top + top + gap - (int)bounds.Top, 0, 0, noResizeNoZOrderNoActivate);
+            return SetWindowPos(window, 0, host.Left + (int)Math.Round(origin.X - bounds.Left),
+                host.Top + (int)Math.Round(origin.Y - bounds.Top), 0, 0, noResizeNoZOrderNoActivate);
         }
         catch (Exception error) when (IsAutomationFailure(error))
         {

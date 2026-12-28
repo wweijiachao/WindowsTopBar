@@ -20,7 +20,9 @@ internal static class CentralHubChecks
         var assembly = Assembly.LoadFrom(Path.GetFullPath(args[0]));
         var windowType = assembly.GetType("WindowsTopBar.MainWindow", throwOnError: true)!;
         var window = (Window)Activator.CreateInstance(windowType)!;
-        var layout = Find<FrameworkElement>("BarLayout");
+        var host = Find<Viewbox>("BarHost");
+        var surface = Find<Border>("Surface");
+        var toggle = Find<Button>("ExpandButton");
         var hub = Find<Button>("CentralHubButton");
         var root = (FrameworkElement)window.Content;
         root.Measure(new Size(window.Width, window.Height));
@@ -37,18 +39,21 @@ internal static class CentralHubChecks
         foreach (var (dark, contrast) in new[] { (false, false), (true, true), (true, false) })
         {
             appearance.Invoke(window, [dark, true, contrast]);
-            Check(hub.BorderThickness == new Thickness(contrast ? 1 : 0) && (hub.BorderBrush != null) == contrast,
+            Check(surface.BorderThickness == new Thickness(contrast ? 1 : 0) && (surface.BorderBrush != null) == contrast,
                 "Only high contrast should draw a border.");
         }
-        Check(layout.Visibility == Visibility.Collapsed && hub.Visibility == Visibility.Visible &&
+        Check(host.Visibility == Visibility.Collapsed && toggle.Visibility == Visibility.Collapsed &&
+            hub.Visibility == Visibility.Visible &&
             hub.ActualWidth == window.Width && hub.ActualHeight == window.Height,
             "The reminder button must fill the collapsed window.");
         Check(hub.ContextMenu != null && ContextMenuService.GetIsEnabled(hub) &&
             hub.ContextMenu != window.ContextMenu && hub.ContextMenu.Items.Contains(window.FindName("UsageReminderEnabledItem")),
             "Right-click settings and the usage menu must be separate.");
 
-        // Exercise the retained application panel in isolation, without showing a window.
-        layout.Visibility = Visibility.Visible;
+        toggle.Visibility = Visibility.Visible;
+        Arrange(58);
+        Check(LeftOf(toggle) == 36 && LeftOf(hub) == 0, "Hover should reveal a neighboring button.");
+        host.Visibility = Visibility.Visible;
         var clock = Find<FrameworkElement>("ClockArea");
         var qq = Find<Button>("QQButton");
         var weChat = Find<Button>("WeChatButton");
@@ -56,34 +61,33 @@ internal static class CentralHubChecks
         var apps = Find<FrameworkElement>("AppStatusArea");
         Find<TextBlock>("ClockText").Text = "23:59";
 
+        var measure = windowType.GetMethod("MeasureControls", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        double ContentWidth() => (double)measure.Invoke(window, null)!;
+        var initial = ContentWidth();
         qq.Visibility = weChat.Visibility = clash.Visibility = Visibility.Visible;
-        Arrange(1000);
+        var expanded = ContentWidth();
+        Check(expanded > initial + 108, "Three app icons and the separator should contribute to width.");
+        Arrange(58 + expanded);
         Check(LeftOf(qq) < LeftOf(weChat) && LeftOf(weChat) < LeftOf(clash) && RightOf(clash) <= RightOf(apps),
             "Application buttons should fit in order.");
-
+        Check(Math.Abs(RightOf(clock) - 58 - expanded) < 0.01, "The clock must finish the strip.");
+        DockPanel.SetDock(Find<StackPanel>("HubGroup"), Dock.Right);
         clash.Visibility = Visibility.Collapsed;
-        Arrange(1000);
-        Check(RightOf(weChat) <= RightOf(apps), "The last visible app must fit.");
-        clash.Visibility = Visibility.Visible;
-
-        var systemAreaWidth = 1000 - RightOf(apps);
-        var narrowWidth = 2 * (systemAreaWidth + hub.ActualWidth / 2 + 60);
-        Arrange(narrowWidth);
-        Check(Math.Abs(RightOf(clock) - narrowWidth) < 0.01, "The clock must stay at the right edge.");
-        Check(LeftOf(qq) >= RightOf(apps), "An overflowing icon must be clipped in full.");
-        Check(RightOf(clash) <= RightOf(apps), "An icon that fits should remain visible.");
+        var reduced = ContentWidth();
+        Arrange(58 + reduced);
+        Check(reduced < expanded && Math.Abs(RightOf(clock) - LeftOf(hub)) < 0.01 &&
+            Math.Abs(RightOf(hub) - LeftOf(toggle)) < 0.01, "The toggle must stay to the right of the hub.");
 
         Console.WriteLine("Central hub layout checks passed.");
 
         T Find<T>(string name) where T : FrameworkElement => (T)window.FindName(name);
-        double LeftOf(FrameworkElement element) => element.TranslatePoint(new Point(0, 0), layout).X;
+        double LeftOf(FrameworkElement element) => element.TranslatePoint(new Point(0, 0), root).X;
         double RightOf(FrameworkElement element) => LeftOf(element) + element.ActualWidth;
 
         void Arrange(double width)
         {
-            layout.Measure(new Size(width, 28));
-            layout.Arrange(new Rect(0, 0, width, 28));
-            layout.UpdateLayout();
+            root.Measure(new Size(width, 36));
+            root.Arrange(new Rect(0, 0, width, 36));
         }
     }
 
