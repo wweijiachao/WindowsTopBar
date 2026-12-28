@@ -33,6 +33,8 @@ var prepare = settings.GetMethod("PrepareForEditing")!;
 try
 {
     var defaults = load.Invoke(null, [path])!;
+    Require(Value(defaults, "AutoCollapseEnabled") is true && Value(defaults, "AutoCollapseDelaySeconds") is 3,
+        "Auto-collapse should default to three seconds.");
     Require(Value(defaults, "AutoHideOnFullscreen") is true, "Fullscreen hiding should default to enabled.");
     Require(Value(defaults, "TranslucentBackground") is true, "The floating background should default to translucent.");
     Require(Value(defaults, "UsageReminderEnabled") is true && Value(defaults, "UsageReminderFirstMinutes") is 60 &&
@@ -47,6 +49,8 @@ try
     File.WriteAllText(path, """{"Theme":"Dark","ShortcutFolder":"Apps","QqOpenShortcut":"Ctrl+Shift+Q","UsageReminderEnabled":false,"UsageReminderFirstMinutes":40}""");
     prepare.Invoke(null, [path]);
     var migrated = ReadSettings();
+    Require((bool?)migrated["AutoCollapseEnabled"] is true && (int?)migrated["AutoCollapseDelaySeconds"] == 3,
+        "Missing auto-collapse defaults after migration.");
     Require((bool?)migrated["AutoHideOnFullscreen"] is true, "Migration omitted fullscreen hiding.");
     Require((string?)migrated["Theme"] == "Dark" && (string?)migrated["ShortcutFolder"] == "Apps",
         "Migration changed existing settings.");
@@ -58,6 +62,8 @@ try
     migrated["WeChatOpenShortcut"] = "Alt+F8";
     migrated["AcrylicEnabled"] = false;
     migrated["AutoHideOnFullscreen"] = false;
+    migrated["AutoCollapseEnabled"] = false;
+    migrated["AutoCollapseDelaySeconds"] = 7;
     File.WriteAllText(path, migrated.ToJsonString());
     prepare.Invoke(null, [path]);
     var updated = load.Invoke(null, [path])!;
@@ -66,12 +72,22 @@ try
     Require(Value(updated, "WeChatOpenShortcut") as string == "Alt+F8", "Did not reload the edited WeChat shortcut.");
     Require(settings.GetMethod("TrySave")!.Invoke(updated, [path]) is true, "Settings save failed.");
     var saved = ReadSettings();
+    Require((bool?)saved["AutoCollapseEnabled"] is false && (int?)saved["AutoCollapseDelaySeconds"] == 7,
+        "Save lost custom auto-collapse preferences.");
     Require((bool?)saved["AutoHideOnFullscreen"] is false, "Save lost the fullscreen preference.");
     Require((bool?)saved["AcrylicEnabled"] is false && !saved.ContainsKey("TranslucentBackground"),
         "The existing background preference must round-trip under its original key.");
     Require((string?)saved["QqOpenShortcut"] == "Ctrl+Shift+Q" && (string?)saved["WeChatOpenShortcut"] == "Alt+F8",
         "Save lost a customized shortcut.");
     Require((bool?)saved["UsageReminderEnabled"] == false, "Save lost the disabled reminder preference.");
+
+    foreach (var delay in new[] { "0", "-1", "2147483647", "1.5", "null", "{}", "\"bad\"" })
+    {
+        File.WriteAllText(path, "{\"AutoCollapseEnabled\":false,\"AutoCollapseDelaySeconds\":" + delay + "}");
+        var invalid = load.Invoke(null, [path])!;
+        Require(Value(invalid, "AutoCollapseEnabled") is false && Value(invalid, "AutoCollapseDelaySeconds") is 3,
+            $"Invalid delay {delay} should reset only the delay.");
+    }
 
     File.WriteAllText(path, """{"Theme":"Dark","QqOpenShortcut":{"bad":true},"WeChatOpenShortcut":"Alt+F8"}""");
     var malformed = load.Invoke(null, [path])!;

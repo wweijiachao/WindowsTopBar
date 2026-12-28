@@ -48,6 +48,7 @@ public partial class MainWindow : Window
     private readonly MessengerWindows _messengers = new();
     private readonly MessengerReminders _reminders = new();
     private Messenger? HubMessenger => _expanded ? null : _reminders.Current;
+    private readonly DispatcherTimer _autoCollapseTimer = new(DispatcherPriority.Background);
     private readonly DispatcherTimer _inputTimer = new(DispatcherPriority.Background)
     {
         Interval = TimeSpan.FromMilliseconds(300)
@@ -87,6 +88,8 @@ public partial class MainWindow : Window
         _settings = AppearanceSettings.Load(AppearanceSettings.FilePath);
         UpdateThemeMenu();
         _clock.Tick += RefreshClock;
+        _autoCollapseTimer.Tick += AutoCollapse_Tick;
+        IsMouseCaptureWithinChanged += Window_MouseCaptureChanged;
         _statusTimer.Tick += RefreshStatus;
         _inputTimer.Tick += RefreshInputIndicator;
         Loaded += (_, _) =>
@@ -126,6 +129,9 @@ public partial class MainWindow : Window
         }
 
         _closing = true;
+        IsMouseCaptureWithinChanged -= Window_MouseCaptureChanged;
+        _autoCollapseTimer.Stop();
+        _autoCollapseTimer.Tick -= AutoCollapse_Tick;
         _pinnedShortcuts.Dispose();
         CentralHubMenu.IsOpen = false;
         _usageSystemEvents?.Dispose();
@@ -201,6 +207,7 @@ public partial class MainWindow : Window
             ApplyLayout();
             UpdateShadow();
         }
+        UpdateAutoCollapse();
     }
 
     private void ApplyAppearance(bool dark, bool translucent, bool highContrast)
@@ -394,6 +401,7 @@ public partial class MainWindow : Window
         if (sender is ContextMenu menu)
         {
             _menuOpenedAt[menu] = unchecked((uint)Environment.TickCount);
+            UpdateAutoCollapse();
         }
     }
 
@@ -402,6 +410,7 @@ public partial class MainWindow : Window
         if (sender is ContextMenu menu)
         {
             _menuOpenedAt.Remove(menu);
+            UpdateAutoCollapse();
         }
     }
 
@@ -488,6 +497,35 @@ public partial class MainWindow : Window
     private void Window_MouseOverChanged(object sender, MouseEventArgs e)
     {
         if (!_expanded && !_dragging) QueueLayout();
+        UpdateAutoCollapse();
+    }
+
+    private void Window_MouseCaptureChanged(object sender, DependencyPropertyChangedEventArgs e) =>
+        UpdateAutoCollapse();
+
+    private void HubMenu_Changed(object sender, RoutedEventArgs e) => UpdateAutoCollapse();
+
+    internal static bool CanAutoCollapse(bool enabled, bool expanded, bool mouseOver,
+        bool interacting, bool menuOpen, bool hidden) =>
+        enabled && expanded && !mouseOver && !interacting && !menuOpen && !hidden;
+
+    private bool ShouldAutoCollapse() => !_closing && CanAutoCollapse(
+        _settings.AutoCollapseEnabled, _expanded, IsMouseOver, _dragging || IsMouseCaptureWithin,
+        _menuOpenedAt.Count != 0 || CentralHubMenu.IsOpen || CentralHubButton.ContextMenu?.IsOpen == true,
+        _hiddenForFullscreen);
+
+    private void UpdateAutoCollapse()
+    {
+        _autoCollapseTimer.Stop();
+        if (!ShouldAutoCollapse()) return;
+        _autoCollapseTimer.Interval = TimeSpan.FromSeconds(_settings.AutoCollapseDelaySeconds);
+        _autoCollapseTimer.Start();
+    }
+
+    private void AutoCollapse_Tick(object? sender, EventArgs e)
+    {
+        _autoCollapseTimer.Stop();
+        if (ShouldAutoCollapse()) SetExpanded(false);
     }
 
     private void WindowSwitch_Click(object sender, RoutedEventArgs e) =>
@@ -496,7 +534,12 @@ public partial class MainWindow : Window
     private void Expand_Click(object sender, RoutedEventArgs e)
     {
         if (_dragging || _closing) return;
-        _expanded = !_expanded;
+        SetExpanded(!_expanded);
+    }
+
+    private void SetExpanded(bool expanded)
+    {
+        _expanded = expanded;
         BarHost.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
         RefreshMessengerPresentation();
         if (_expanded)
@@ -514,6 +557,7 @@ public partial class MainWindow : Window
             foreach (var menu in _menuOpenedAt.Keys.ToArray()) menu.IsOpen = false;
         }
         ApplyLayout();
+        UpdateAutoCollapse();
     }
 
     private void Strip_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -608,6 +652,7 @@ public partial class MainWindow : Window
         e.Handled = true;
         _pressPoint = null;
         _dragging = true;
+        UpdateAutoCollapse();
         try
         {
             Mouse.Capture(null);
@@ -617,6 +662,7 @@ public partial class MainWindow : Window
         finally
         {
             _dragging = false;
+            UpdateAutoCollapse();
         }
         ApplyLayout(afterDrag: true);
         QueueFullscreenCheck();
@@ -1018,8 +1064,11 @@ public partial class MainWindow : Window
         CentralHubMenu.IsOpen = true;
     }
 
-    private void CentralHubMenu_Opened(object sender, RoutedEventArgs e) =>
+    private void CentralHubMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        UpdateAutoCollapse();
         UpdateUsageReminder(UsageSystemEvents.AwakeMilliseconds);
+    }
 
     private void UsageStartRest_Click(object sender, RoutedEventArgs e)
     {
@@ -1032,6 +1081,9 @@ public partial class MainWindow : Window
 
     private void AutoHideOnFullscreen_Click(object sender, RoutedEventArgs e) =>
         SaveAppearance(_settings with { AutoHideOnFullscreen = AutoHideOnFullscreenItem.IsChecked });
+
+    private void AutoCollapse_Click(object sender, RoutedEventArgs e) =>
+        SaveAppearance(_settings with { AutoCollapseEnabled = AutoCollapseItem.IsChecked });
 
     private void Exit_Click(object sender, RoutedEventArgs e) => Close();
 
@@ -1064,7 +1116,9 @@ public partial class MainWindow : Window
             UsageReminderEnabled = updated.UsageReminderEnabled != _settings.UsageReminderEnabled
                 ? updated.UsageReminderEnabled : saved.UsageReminderEnabled,
             AutoHideOnFullscreen = updated.AutoHideOnFullscreen != _settings.AutoHideOnFullscreen
-                ? updated.AutoHideOnFullscreen : saved.AutoHideOnFullscreen
+                ? updated.AutoHideOnFullscreen : saved.AutoHideOnFullscreen,
+            AutoCollapseEnabled = updated.AutoCollapseEnabled != _settings.AutoCollapseEnabled
+                ? updated.AutoCollapseEnabled : saved.AutoCollapseEnabled
         };
         if (!updated.TrySave(AppearanceSettings.FilePath))
         {
@@ -1082,6 +1136,7 @@ public partial class MainWindow : Window
         UpdateUsageReminder(now);
         UpdateThemeMenu();
         RefreshFullscreen();
+        UpdateAutoCollapse();
         if (appearanceChanged)
         {
             RefreshAppearance();
@@ -1096,5 +1151,6 @@ public partial class MainWindow : Window
         TranslucentItem.IsChecked = _settings.TranslucentBackground;
         UsageReminderEnabledItem.IsChecked = _settings.UsageReminderEnabled;
         AutoHideOnFullscreenItem.IsChecked = _settings.AutoHideOnFullscreen;
+        AutoCollapseItem.IsChecked = _settings.AutoCollapseEnabled;
     }
 }

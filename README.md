@@ -51,10 +51,12 @@ artifacts/releases/v1.0.1/
 | 操作 | 效果 |
 | --- | --- |
 | 鼠标移到主图标上 | 显示三角按钮，并提示聊天应用、使用时间或休息状态 |
-| 单击三角 | 展开或收起，展开后移开鼠标仍保持展开 |
+| 单击三角 | 展开或立即收起。展开后鼠标移出，默认 3 秒后自动收起 |
 | 左键单击主图标 | 显示 QQ 或微信提醒时唤回对应应用。显示计时图标时查看使用状态或选择「开始休息」 |
 | 按住左键拖动 | 从图标、三角或展开区域拖动整个组件，松开后记住主图标的位置 |
-| 右键单击主图标 | 切换主题、半透明背景、使用提醒、全屏自动隐藏，打开配置文件目录或退出 |
+| 右键单击主图标 | 切换主题、半透明背景、使用提醒、全屏自动隐藏、自动收起，打开配置文件目录或退出 |
+
+**自动收起**默认开启。鼠标移回时取消倒计时。按住拖动、操作悬浮窗菜单或全屏隐藏期间不会自动收起。操作结束或恢复显示时，如果鼠标仍在窗外，重新开始倒计时。右键主图标取消勾选「自动收起」后，可一直保持展开，直到再次点击三角。
 
 **全屏自动隐藏**默认开启。前台应用在悬浮窗所在屏幕全屏时，图标和阴影一起隐藏。退出全屏或切到普通窗口后，悬浮窗自动恢复原来的位置和展开状态。隐藏期间继续计时和接收聊天提醒。普通最大化或其他屏幕全屏时保持显示。右键主图标取消勾选「全屏自动隐藏」即可关闭此功能。
 
@@ -142,10 +144,12 @@ Pinned/
 | `WeChatOpenShortcut`         | `Ctrl+Alt+W` | 从托盘唤起微信                             |
 | `UsageReminderEnabled`       | `true`       | 启用连续计时和图标提醒，可右键单击图标切换 |
 | `AutoHideOnFullscreen`       | `true`       | 当前屏幕的前台应用全屏时隐藏悬浮窗 |
+| `AutoCollapseEnabled`        | `true`       | 展开后鼠标移出时自动收起，可右键切换 |
+| `AutoCollapseDelaySeconds`   | `3`          | 自动收起延迟，单位为秒。填写正整数，手动修改后重启生效，无效值回退到 3 秒 |
 | `UsageReminderFirstMinutes`  | `60`         | 首次提醒的累计分钟数                          |
 | `UsageReminderSecondMinutes` | `90`         | 再次提醒的累计分钟数，需大于首次                    |
 
-右键菜单中的主题、半透明背景、使用提醒和全屏自动隐藏改动会立即保存。深浅主题均使用无边框圆角和相同的轻阴影。「主题 → 半透明背景」开启时底色约为 94% 不透明度，关闭时使用实色。旧版亚克力开关的值继续生效，背景不再模糊桌面。高对比度模式使用系统实色和描边，隐藏阴影。
+右键菜单中的设置改动会立即保存。深浅主题均使用无边框圆角和相同的轻阴影。「主题 → 半透明背景」开启时底色约为 94% 不透明度，关闭时使用实色。旧版亚克力开关的值继续生效，背景不再模糊桌面。高对比度模式使用系统实色和描边，隐藏阴影。
 
 关闭使用提醒会结束本轮计时，重新开启后从零开始。手动修改提醒时点后，重启应用即可使用新值。无效时点回退至默认的 60 和 90 分钟。
 
@@ -171,6 +175,7 @@ dotnet run --artifacts-path artifacts/verification/FloatingPositionChecks --file
 dotnet run --artifacts-path artifacts/verification/UsageReminderChecks --file tests/UsageReminderChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/SettingsChecks --file tests/SettingsChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/ClashDashboardChecks --file tests/ClashDashboardChecks.cs -- $dll
+dotnet run --artifacts-path artifacts/verification/AutoCollapseChecks --file tests/AutoCollapseChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/FullscreenChecks --file tests/FullscreenChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/MessengerReminderChecks --file tests/MessengerReminderChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/MenuDismissalChecks --file tests/MenuDismissalChecks.cs -- $dll
@@ -191,7 +196,7 @@ dotnet run --artifacts-path artifacts/verification/BatteryRemainingTimeChecks --
 
 `BatteryRemainingTimeChecks` 用模拟电源数据检查时长格式和接电、充电、未知状态的降级，不调用电源接口或操作桌面。
 
-悬浮窗需要在实际桌面手动验证。检查悬停时能否移到三角，展开后鼠标移出是否保持打开，左右边缘展开及收起后主图标的位置，固定项目溢出菜单，以及从按钮拖动是否误触。再检查不同缩放、重启位置恢复、系统快速设置和应用按钮操作。
+悬浮窗需要在实际桌面手动验证。检查悬停时能否移到三角，展开后移出能否按时收起，鼠标移回或打开菜单能否取消倒计时，关闭自动收起后能否保持展开。再检查左右边缘展开及收起后主图标的位置、固定项目溢出菜单、拖动是否误触、不同缩放、重启位置恢复、系统快速设置和应用按钮操作。
 
 以下完整回归包含桌面交互检查，由用户按需运行，代理不批量执行。
 

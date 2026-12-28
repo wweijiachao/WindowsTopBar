@@ -49,7 +49,9 @@ internal static class CentralHubChecks
         Check(hub.ContextMenu != null && ContextMenuService.GetIsEnabled(hub) &&
             hub.ContextMenu != window.ContextMenu && hub.ContextMenu.Items.Contains(window.FindName("UsageReminderEnabledItem")) &&
             hub.ContextMenu.Items.Contains(Find<MenuItem>("AutoHideOnFullscreenItem")) &&
-            Find<MenuItem>("AutoHideOnFullscreenItem").IsCheckable,
+            Find<MenuItem>("AutoHideOnFullscreenItem").IsCheckable &&
+            hub.ContextMenu.Items.Contains(Find<MenuItem>("AutoCollapseItem")) &&
+            Find<MenuItem>("AutoCollapseItem").IsCheckable,
             "Right-click settings and the usage menu must be separate.");
 
         toggle.Visibility = Visibility.Visible;

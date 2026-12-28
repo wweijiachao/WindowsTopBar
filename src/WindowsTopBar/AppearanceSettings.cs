@@ -12,6 +12,7 @@ internal enum TopBarTheme { System, Dark, Light }
 internal sealed record AppearanceSettings
 {
     public const string DefaultShortcutFolder = "Shortcuts";
+    public const int DefaultAutoCollapseDelaySeconds = 3;
     public const int DefaultUsageReminderFirstMinutes = 60;
     public const int DefaultUsageReminderSecondMinutes = 90;
     private const string DefaultQqOpenShortcut = "Ctrl+Alt+X";
@@ -23,11 +24,19 @@ internal sealed record AppearanceSettings
     public bool TranslucentBackground { get; init; } = true;
     public bool UsageReminderEnabled { get; init; } = true;
     public bool AutoHideOnFullscreen { get; init; } = true;
+    public bool AutoCollapseEnabled { get; init; } = true;
 
-    [JsonConverter(typeof(ReminderMinutesConverter))]
+    [JsonConverter(typeof(IntervalConverter))]
+    public int AutoCollapseDelaySeconds
+    {
+        get;
+        init => field = value is > 0 and <= int.MaxValue / 1000 ? value : DefaultAutoCollapseDelaySeconds;
+    } = DefaultAutoCollapseDelaySeconds;
+
+    [JsonConverter(typeof(IntervalConverter))]
     public int UsageReminderFirstMinutes { get; init; } = DefaultUsageReminderFirstMinutes;
 
-    [JsonConverter(typeof(ReminderMinutesConverter))]
+    [JsonConverter(typeof(IntervalConverter))]
     public int UsageReminderSecondMinutes { get; init; } = DefaultUsageReminderSecondMinutes;
 
     public string? ShortcutFolder { get; init; } = DefaultShortcutFolder;
@@ -93,6 +102,8 @@ internal sealed record AppearanceSettings
                 addedDefaults |= settings.TryAdd(nameof(WeChatOpenShortcut), DefaultWeChatOpenShortcut);
                 addedDefaults |= settings.TryAdd(nameof(UsageReminderEnabled), true);
                 addedDefaults |= settings.TryAdd(nameof(AutoHideOnFullscreen), true);
+                addedDefaults |= settings.TryAdd(nameof(AutoCollapseEnabled), true);
+                addedDefaults |= settings.TryAdd(nameof(AutoCollapseDelaySeconds), DefaultAutoCollapseDelaySeconds);
                 addedDefaults |= settings.TryAdd(nameof(UsageReminderFirstMinutes), DefaultUsageReminderFirstMinutes);
                 addedDefaults |= settings.TryAdd(nameof(UsageReminderSecondMinutes), DefaultUsageReminderSecondMinutes);
                 if (addedDefaults)
@@ -151,13 +162,13 @@ internal sealed record AppearanceSettings
         }
     }
 
-    private sealed class ReminderMinutesConverter : JsonConverter<int>
+    private sealed class IntervalConverter : JsonConverter<int>
     {
         public override int Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
         {
-            if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out var minutes))
+            if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out var value))
             {
-                return minutes;
+                return value;
             }
 
             reader.Skip();
