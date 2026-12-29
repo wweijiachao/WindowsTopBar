@@ -1009,12 +1009,24 @@ public partial class MainWindow : Window
         }
     }
 
+    internal static (string Date, string Weekday) PanelDate(DateTime now) =>
+        (now.ToString("MM/dd", CultureInfo.InvariantCulture),
+         now.ToString("ddd", CultureInfo.InvariantCulture).ToUpperInvariant());
+
     private void RefreshClock(object? sender, EventArgs e)
     {
         _clock.Stop();
         if ((!_expanded && !_settings.TopClockEnabled) || _closing) return;
         var now = DateTime.Now;
         ClockText.Text = now.ToString("HH:mm", CultureInfo.InvariantCulture);
+        if (_settings.TopClockEnabled)
+        {
+            var (date, weekday) = PanelDate(now);
+            DateText.Text = date;
+            WeekdayFirst.Text = weekday[0].ToString();
+            WeekdayMiddle.Text = weekday[1].ToString();
+            WeekdayLast.Text = weekday[2].ToString();
+        }
         ClockArea.ToolTip = now.ToString("yyyy年M月d日 dddd", CultureInfo.GetCultureInfo("zh-CN"));
         _floatingWindow?.SetClockText(ClockText.Text);
         _clock.Interval = TimeSpan.FromTicks(TimeSpan.TicksPerMinute - (now.Ticks % TimeSpan.TicksPerMinute));
@@ -1114,6 +1126,8 @@ public partial class MainWindow : Window
 
     private void ConfigureTopClock()
     {
+        DatePanel.Visibility = _settings.TopClockEnabled ? Visibility.Visible : Visibility.Collapsed;
+        ClockText.Visibility = _settings.TopClockEnabled ? Visibility.Collapsed : Visibility.Visible;
         _floatingWindow?.ConfigureClock(_settings.TopClockEnabled ? (DataTemplate)FindResource("TopClockTemplate") : null,
             _settings.TopClockHideNearPointer);
         RefreshClock(this, EventArgs.Empty);

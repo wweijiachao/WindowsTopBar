@@ -11,6 +11,13 @@ using System.Windows;
 
 // All coordinates and control sizes are synthetic. No windows or native calls.
 var assembly = Assembly.LoadFrom(Path.GetFullPath(args[0]));
+var panelDate = assembly.GetType("WindowsTopBar.MainWindow", true)!
+    .GetMethod("PanelDate", BindingFlags.Static | BindingFlags.NonPublic)!;
+(string, string) DateLabels(DateTime now) => ((string, string))panelDate.Invoke(null, [now])!;
+var yearEnd = new DateTime(2026, 12, 31, 23, 59, 0);
+Check(DateLabels(yearEnd) == ("12/31", "THU") &&
+    DateLabels(yearEnd.AddMinutes(1)) == ("01/01", "FRI"), "Panel date across midnight");
+Check(DateLabels(new DateTime(2024, 2, 29)) == ("02/29", "THU"), "Leap day");
 var position = assembly.GetType("WindowsTopBar.FloatingPosition", true)!;
 var layout = assembly.GetType("WindowsTopBar.FloatingLayout", true)!;
 var calculate = layout.GetMethod("Calculate")!;

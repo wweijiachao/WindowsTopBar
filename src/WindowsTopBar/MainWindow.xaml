@@ -313,8 +313,20 @@
                         <Border x:Name="ClockArea" Background="Transparent" Padding="10,0,14,0"
                                 Style="{StaticResource StatusTooltipTiming}"
                                 ToolTipService.Placement="Bottom" ToolTipService.HasDropShadow="False">
-                            <TextBlock x:Name="ClockText" Style="{StaticResource ClockTextStyle}"
-                                       AutomationProperties.Name="当前时间" />
+                            <Grid>
+                                <TextBlock x:Name="ClockText" Style="{StaticResource ClockTextStyle}"
+                                           AutomationProperties.Name="当前时间" />
+                                <StackPanel x:Name="DatePanel" Visibility="Collapsed" VerticalAlignment="Center"
+                                            TextElement.FontFamily="Consolas">
+                                    <TextBlock x:Name="DateText" FontSize="13" FontWeight="Bold" TextAlignment="Center" />
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Opacity="0.8"
+                                                TextElement.FontSize="12" TextElement.FontWeight="Bold">
+                                        <TextBlock x:Name="WeekdayFirst" />
+                                        <TextBlock x:Name="WeekdayMiddle" Margin="5.5,0" />
+                                        <TextBlock x:Name="WeekdayLast" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
                         </Border>
                     </StackPanel>
                 </StackPanel>
