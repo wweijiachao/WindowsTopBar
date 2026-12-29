@@ -51,6 +51,7 @@ public partial class MainWindow : Window
     private BatteryWarning _batteryWarning;
     private Brush _lowBatteryBrush = Brushes.DarkOrange;
     private Brush _criticalBatteryBrush = Brushes.Red;
+    private Brush _chargingBrush = Brushes.Green;
     private readonly MessengerWindows _messengers = new();
     private readonly MessengerReminders _reminders = new();
     private Messenger? HubMessenger => _expanded ? null : _reminders.Current;
@@ -214,6 +215,8 @@ public partial class MainWindow : Window
             ? Color.FromRgb(255, 180, 84) : Color.FromRgb(166, 76, 0));
         _criticalBatteryBrush = highContrast ? Foreground : FrozenBrush(dark
             ? Color.FromRgb(255, 122, 122) : Color.FromRgb(188, 30, 38));
+        _chargingBrush = highContrast ? Foreground : FrozenBrush(dark
+            ? Color.FromRgb(100, 215, 143) : Color.FromRgb(18, 125, 65));
         UpdateBatteryColor();
         UsageReminderSolid.Fill = highContrast ? SystemColors.WindowTextBrush : FrozenBrush(dark
             ? Color.FromRgb(217, 173, 106)
@@ -298,12 +301,13 @@ public partial class MainWindow : Window
 
     private void UpdateBatteryColor()
     {
-        BatteryVisual.Foreground = BatteryText.Foreground = _batteryWarning switch
+        BatteryText.Foreground = _batteryWarning switch
         {
             BatteryWarning.Critical => _criticalBatteryBrush,
             BatteryWarning.Low => _lowBatteryBrush,
             _ => Foreground
         };
+        BatteryArea.BorderBrush = _battery?.Charging == true ? _chargingBrush : BatteryText.Foreground;
     }
 
     private void RefreshBattery()
@@ -322,9 +326,14 @@ public partial class MainWindow : Window
         if (_battery == battery) return;
         if (_battery?.HasBattery != battery.HasBattery) QueueLayout();
         _battery = battery;
-        BatteryText.Text = battery.Percentage is int percentage ? $"{percentage}%" : "—";
-        BatteryVisual.Content = battery;
-        var tip = $"电池 {BatteryText.Text}{(battery.Charging ? " · 充电中" : "")}";
+        UpdateBatteryColor();
+        BatteryText.Text = battery.Percentage?.ToString(CultureInfo.InvariantCulture) ?? "—";
+        BatteryActiveEnd.Offset = BatteryInactiveStart.Offset = battery.Progress;
+        BatteryTerminal.Opacity = battery.Percentage == 100 ? 1 : 0.25;
+        BatteryTerminal.Visibility = battery.Charging ? Visibility.Collapsed : Visibility.Visible;
+        BatteryBolt.Visibility = battery.Charging ? Visibility.Visible : Visibility.Collapsed;
+        var percent = battery.Percentage.HasValue ? $"{BatteryText.Text}%" : "电量未知";
+        var tip = $"电池 {percent}{(battery.Charging ? " · 充电中" : "")}";
         if (battery.RemainingTime is { } remaining) tip += $" · 预计剩余 {remaining}";
         BatteryArea.ToolTip = tip;
         AutomationProperties.SetName(BatteryArea, tip);

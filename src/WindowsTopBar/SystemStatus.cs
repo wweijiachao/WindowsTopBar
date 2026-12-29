@@ -8,7 +8,7 @@ internal enum BatteryWarning { None, Low, Critical }
 internal readonly record struct BatteryStatus(int? Percentage, bool Charging, bool HasBattery,
     bool OnBattery, string? RemainingTime)
 {
-    public double FillWidth => Charging ? 0 : 14.5 * Percentage.GetValueOrDefault() / 100;
+    public double Progress => Percentage.GetValueOrDefault() / 100d;
 
     public BatteryWarning Warning(bool enabled, int low, int critical)
     {

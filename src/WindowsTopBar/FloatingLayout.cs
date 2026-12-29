@@ -6,12 +6,13 @@ internal readonly record struct FloatingLayout(
 {
     public const double HubSize = 36;
     public const double ToggleWidth = 22;
-    public const double BatteryWidth = 64;
+    public const double BatteryWidth = 54;
     public const double PinWidth = 33;
 
     public static int HubGroupWidth(uint dpi) => (int)Math.Ceiling((HubSize + ToggleWidth) * dpi / 96d);
 
-    public static int BatteryPixels(uint dpi) => (int)Math.Round(BatteryWidth * dpi / 96d);
+    // The adjacent hub and toggle already round up at fractional DPI.
+    public static int BatteryPixels(uint dpi) => (int)Math.Floor(BatteryWidth * dpi / 96d);
 
     public static int DraggedHubX(int left, int right, uint dpi, bool stripOnLeft, bool batteryVisible) =>
         stripOnLeft ? right - HubGroupWidth(dpi) : left + (batteryVisible ? BatteryPixels(dpi) : 0);

@@ -59,8 +59,13 @@ internal static class CentralHubChecks
         Check(ContextMenuService.GetIsEnabled(compactBattery) && compactBattery.ContextMenu == hub.ContextMenu,
             "The passive battery area should share the hub settings menu.");
         compactBattery.Visibility = Visibility.Visible;
-        Arrange(122);
-        Check(LeftOf(compactBattery) == 0 && LeftOf(hub) == 64 && LeftOf(toggle) == 100 &&
+        var digits = Find<TextBlock>("BatteryText");
+        digits.Text = "100";
+        Arrange(112);
+        Check(digits.Parent is Grid body && body.Height == 16 && LeftOf(body) == Find<Border>("ClockArea").Padding.Right &&
+            digits.FontWeight == FontWeights.Bold && digits.DesiredSize.Width <= body.Width - 4 &&
+            digits.DesiredSize.Height <= body.Height - 2, "Three digits must fit inside the battery outline.");
+        Check(LeftOf(compactBattery) == 0 && LeftOf(hub) == 54 && LeftOf(toggle) == 90 &&
             Find<MenuItem>("LowBatteryReminderItem").IsCheckable, "Unexpected compact battery layout.");
         compactBattery.Visibility = Visibility.Collapsed;
         Arrange(58);
@@ -89,13 +94,13 @@ internal static class CentralHubChecks
             "Application buttons should fit in order.");
         Check(Math.Abs(RightOf(clock) - 58 - expanded) < 0.01, "The clock must finish the strip.");
         compactBattery.Visibility = Visibility.Visible;
-        Arrange(122 + expanded);
-        Check(LeftOf(compactBattery) == 0 && LeftOf(hub) == 64 && LeftOf(toggle) == 100 &&
+        Arrange(112 + expanded);
+        Check(LeftOf(compactBattery) == 0 && LeftOf(hub) == 54 && LeftOf(toggle) == 90 &&
             ContentWidth() == expanded, "Battery must stay outside the system controls.");
         DockPanel.SetDock(Find<StackPanel>("HubGroup"), Dock.Right);
         clash.Visibility = Visibility.Collapsed;
         var reduced = ContentWidth();
-        Arrange(122 + reduced);
+        Arrange(112 + reduced);
         Check(reduced < expanded && Math.Abs(RightOf(clock) - LeftOf(compactBattery)) < 0.01 &&
             Math.Abs(RightOf(compactBattery) - LeftOf(hub)) < 0.01 &&
             Math.Abs(RightOf(hub) - LeftOf(toggle)) < 0.01, "The toggle must stay to the right of the hub.");

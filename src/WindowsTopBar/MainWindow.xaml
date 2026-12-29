@@ -100,23 +100,6 @@
             <Setter Property="StrokeEndLineCap" Value="Round" />
             <Setter Property="StrokeLineJoin" Value="Round" />
         </Style>
-        <DataTemplate x:Key="BatteryIcon">
-            <Canvas Width="23" Height="15">
-                <Rectangle Width="19" Height="11" Canvas.Left="1" Canvas.Top="2" RadiusX="2.5" RadiusY="2.5"
-                           StrokeThickness="1.4" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ContentControl}}" />
-                <Rectangle Width="1.7" Height="4.5" Canvas.Left="20.5" Canvas.Top="5.25" RadiusX="0.75" RadiusY="0.75"
-                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ContentControl}}" />
-                <Rectangle Width="{Binding FillWidth}" Height="6.5" Canvas.Left="3.25" Canvas.Top="4.25" RadiusX="1" RadiusY="1"
-                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ContentControl}}" />
-                <Path x:Name="BatteryCharging" Style="{StaticResource StatusGlyph}" Data="M 12,3.5 L 8.3,8 11.7,8 9.3,11.4"
-                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ContentControl}}" Visibility="Collapsed" />
-            </Canvas>
-            <DataTemplate.Triggers>
-                <DataTrigger Binding="{Binding Charging}" Value="True">
-                    <Setter TargetName="BatteryCharging" Property="Visibility" Value="Visible" />
-                </DataTrigger>
-            </DataTemplate.Triggers>
-        </DataTemplate>
     </Window.Resources>
     <Window.ContextMenu>
         <ContextMenu x:Name="CentralHubMenu" Placement="Bottom" Opened="AppMenu_Opened" Closed="AppMenu_Closed">
@@ -132,12 +115,29 @@
                         Visibility="Collapsed" Background="Transparent" Style="{StaticResource StatusTooltipTiming}"
                         ContextMenuService.IsEnabled="True" ContextMenu="{Binding ContextMenu, ElementName=CentralHubButton}"
                         AutomationProperties.HelpText="按住拖动，右键设置或退出">
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                IsHitTestVisible="False" TextElement.FontSize="12" TextElement.FontWeight="SemiBold">
-                        <ContentControl x:Name="BatteryVisual" ContentTemplate="{StaticResource BatteryIcon}"
-                                        Focusable="False" VerticalAlignment="Center" />
-                        <TextBlock x:Name="BatteryText" Margin="4,0,0,0" VerticalAlignment="Center" />
-                    </StackPanel>
+                    <Canvas Width="40" Height="16" Margin="12,0,0,0" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+                        <Grid Canvas.Left="1" Width="28.5" Height="16">
+                            <Rectangle RadiusX="3.5" RadiusY="3.5" StrokeThickness="1.8"
+                                       Stroke="{Binding BorderBrush, ElementName=BatteryArea}">
+                                <Rectangle.OpacityMask>
+                                    <!-- Coincident stops give the entire outline one sharp progress edge. -->
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                        <GradientStop Color="Black" Offset="0" />
+                                        <GradientStop x:Name="BatteryActiveEnd" Color="Black" Offset="0" />
+                                        <GradientStop x:Name="BatteryInactiveStart" Color="#40000000" Offset="0" />
+                                        <GradientStop Color="#40000000" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Rectangle.OpacityMask>
+                            </Rectangle>
+                            <TextBlock x:Name="BatteryText" FontFamily="Segoe UI" FontSize="11.5" FontWeight="Bold"
+                                       LineHeight="14" LineStackingStrategy="BlockLineHeight"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                        <Rectangle x:Name="BatteryTerminal" Canvas.Left="30.5" Canvas.Top="5.5" Width="2" Height="5"
+                                   RadiusX="1" RadiusY="1" Fill="{Binding BorderBrush, ElementName=BatteryArea}" />
+                        <Path x:Name="BatteryBolt" Visibility="Collapsed" Fill="{Binding BorderBrush, ElementName=BatteryArea}"
+                              Data="M 35.5,2 L 30,9 H 33.5 L 32,14 L 38,7 H 34.5 Z" />
+                    </Canvas>
                 </Border>
                 <Button x:Name="CentralHubButton" Width="{x:Static local:FloatingLayout.HubSize}" Height="{x:Static local:FloatingLayout.HubSize}" Focusable="False" ContextMenuService.IsEnabled="True"
                         Template="{StaticResource FloatingButtonTemplate}"
