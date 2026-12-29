@@ -80,6 +80,11 @@ internal static class CentralHubChecks
         var expanded = ContentWidth();
         Check(expanded > initial + 108, "Three app icons and the separator should contribute to width.");
         Arrange(58 + expanded);
+        var system = Find<StackPanel>("SystemArea");
+        var quickSettings = Find<Button>("QuickSettingsButton");
+        Check(system.Children.Count == 2 && system.Children[0] == quickSettings && system.Children[1] == clock &&
+            Math.Abs(LeftOf(quickSettings) - LeftOf(system)) < 0.01,
+            "The system strip should start with quick settings and end with the clock.");
         Check(LeftOf(qq) < LeftOf(weChat) && LeftOf(weChat) < LeftOf(clash) && RightOf(clash) <= RightOf(apps),
             "Application buttons should fit in order.");
         Check(Math.Abs(RightOf(clock) - 58 - expanded) < 0.01, "The clock must finish the strip.");

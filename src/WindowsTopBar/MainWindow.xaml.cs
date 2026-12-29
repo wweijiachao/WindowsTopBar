@@ -55,10 +55,6 @@ public partial class MainWindow : Window
     private readonly MessengerReminders _reminders = new();
     private Messenger? HubMessenger => _expanded ? null : _reminders.Current;
     private readonly DispatcherTimer _autoCollapseTimer = new(DispatcherPriority.Background);
-    private readonly DispatcherTimer _inputTimer = new(DispatcherPriority.Background)
-    {
-        Interval = TimeSpan.FromMilliseconds(300)
-    };
     private readonly DispatcherTimer _statusTimer = new(DispatcherPriority.Background)
     {
         Interval = TimeSpan.FromSeconds(2)
@@ -76,7 +72,6 @@ public partial class MainWindow : Window
     private AppearanceSettings _settings;
     private SettingsWatcher? _settingsWatcher;
     private bool _statusRefreshPending;
-    private bool _inputRefreshPending;
     private bool _closing;
     private readonly CancellationTokenSource _windowLifetime = new();
     private bool _openingQuickSettings;
@@ -98,7 +93,6 @@ public partial class MainWindow : Window
         _autoCollapseTimer.Tick += AutoCollapse_Tick;
         IsMouseCaptureWithinChanged += Window_MouseCaptureChanged;
         _statusTimer.Tick += RefreshStatus;
-        _inputTimer.Tick += RefreshInputIndicator;
         Loaded += (_, _) =>
         {
             UpdateShadow();
@@ -152,8 +146,6 @@ public partial class MainWindow : Window
         _windowLifetime.Dispose();
         _statusTimer.Stop();
         _statusTimer.Tick -= RefreshStatus;
-        _inputTimer.Stop();
-        _inputTimer.Tick -= RefreshInputIndicator;
         _clock.Stop();
         _clock.Tick -= RefreshClock;
         _pendingPosition?.Abort();
@@ -596,14 +588,11 @@ public partial class MainWindow : Window
         {
             _shortcutApplications.RememberForeground(_messengers.InteractionForegroundWindow);
             RefreshClock(this, EventArgs.Empty);
-            _inputTimer.Start();
-            RefreshInputIndicator(this, EventArgs.Empty);
             RefreshStatus(this, EventArgs.Empty);
         }
         else
         {
             _clock.Stop();
-            _inputTimer.Stop();
             CloseMenus();
             RefreshBattery();
         }
@@ -1003,31 +992,6 @@ public partial class MainWindow : Window
         finally
         {
             _openingQuickSettings = false;
-        }
-    }
-
-    private async void RefreshInputIndicator(object? sender, EventArgs e)
-    {
-        if (_inputRefreshPending || !_expanded || _closing)
-        {
-            return;
-        }
-
-        _inputRefreshPending = true;
-        try
-        {
-            var input = await Task.Run(SystemStatus.ReadInputLanguage);
-            if (_closing || input is not { } detected)
-            {
-                return;
-            }
-
-            InputText.Text = detected.Label;
-            InputIndicator.ToolTip = detected.Name;
-        }
-        finally
-        {
-            _inputRefreshPending = false;
         }
     }
 

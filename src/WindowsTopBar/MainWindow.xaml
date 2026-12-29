@@ -271,18 +271,8 @@
                                 Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"
                                 Visibility="Collapsed" IsHitTestVisible="False" />
                     </StackPanel>
-                    <Grid x:Name="SystemArea" Background="Transparent" SizeChanged="Content_SizeChanged">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <Grid x:Name="InputIndicator" MinWidth="33" Background="Transparent" Style="{StaticResource StatusTooltipTiming}"
-                              ToolTip="输入法" AutomationProperties.Name="输入法">
-                            <TextBlock x:Name="InputText" FontSize="12" FontWeight="SemiBold"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Grid>
-                        <Button x:Name="QuickSettingsButton" Grid.Column="1" Style="{StaticResource StatusButton}" Click="QuickSettings_Click" AutomationProperties.Name="打开快速设置">
+                    <StackPanel Orientation="Horizontal" x:Name="SystemArea" Background="Transparent" SizeChanged="Content_SizeChanged">
+                        <Button x:Name="QuickSettingsButton" Style="{StaticResource StatusButton}" Click="QuickSettings_Click" AutomationProperties.Name="打开快速设置">
                             <StackPanel Orientation="Horizontal">
                                 <Canvas x:Name="WifiIcon" Width="17" Height="16" Margin="0,0,14,0" Background="Transparent"
                                         Style="{StaticResource StatusTooltipTiming}">
@@ -300,13 +290,13 @@
                                 </Canvas>
                             </StackPanel>
                         </Button>
-                        <Border x:Name="ClockArea" Grid.Column="2" Background="Transparent" Padding="10,0,14,0"
+                        <Border x:Name="ClockArea" Background="Transparent" Padding="10,0,14,0"
                                 Style="{StaticResource StatusTooltipTiming}"
                                 ToolTipService.Placement="Bottom" ToolTipService.HasDropShadow="False">
                             <TextBlock x:Name="ClockText" VerticalAlignment="Center" FontSize="13"
                                        FontWeight="SemiBold" AutomationProperties.Name="当前时间" />
                         </Border>
-                    </Grid>
+                    </StackPanel>
                 </StackPanel>
             </Viewbox>
         </DockPanel>

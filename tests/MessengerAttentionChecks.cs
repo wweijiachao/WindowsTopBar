@@ -86,9 +86,8 @@ internal static class MessengerAttentionChecks
             window.UpdateLayout();
             Check(window.InputHitTest(new Point(18, 18)) is DependencyObject center && usageButton.IsAncestorOf(center),
                 "The reminder should receive input in the center of the floating window.");
-            Check(!((DispatcherTimer)type.GetField("_inputTimer", members)!.GetValue(window)!).IsEnabled &&
-                !((DispatcherTimer)type.GetField("_clock", members)!.GetValue(window)!).IsEnabled,
-                "Hidden controls should not poll for updates.");
+            Check(!((DispatcherTimer)type.GetField("_clock", members)!.GetValue(window)!).IsEnabled,
+                "The clock should stop when the strip is collapsed.");
 
             var tunEnabled = type.GetField("_clashVergeTunEnabled", members)!;
             var updateTunDot = type.GetMethod("UpdateClashVergeTunDot", members)!;
