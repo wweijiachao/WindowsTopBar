@@ -158,6 +158,7 @@ internal sealed partial class FloatingWindow : IDisposable
 
     public void Dispose()
     {
+        RemoveClock();
         WatchForeground(0, 0);
         RemoveShadow();
     }
@@ -199,7 +200,10 @@ internal sealed partial class FloatingWindow : IDisposable
 
         var area = info.WorkArea;
         WorkArea = new System.Windows.Rect(area.Left, area.Top, area.Right - area.Left, area.Bottom - area.Top);
-        var target = FloatingLayout.Calculate(desired, area.Left, area.Top, area.Right, area.Bottom,
+        var top = area.Top;
+        if (_clockSource is not null && desired is null && IsPrimary(monitor))
+            top = Math.Max(top, info.Monitor.Top + (int)Math.Ceiling((ClockHeight + ClockGap) * dpi / 96d));
+        var target = FloatingLayout.Calculate(desired, area.Left, top, area.Right, area.Bottom,
             dpi, showToggle, expanded, contentWidth, pinCount, hasBattery, batteryWarning);
         if ((target.X != current.Left || target.Y != current.Top ||
             target.Width != current.Right - current.Left || target.Height != current.Bottom - current.Top) &&
@@ -218,6 +222,7 @@ internal sealed partial class FloatingWindow : IDisposable
                 AppearanceSettings.TrySavePosition(AppearanceSettings.PositionPath, anchor);
             }
         }
+        PositionClock(target);
         _batteryVisible = target.ShowBattery;
         return target;
     }

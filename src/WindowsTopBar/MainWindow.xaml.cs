@@ -70,6 +70,8 @@ public partial class MainWindow : Window
     private DispatcherOperation? _pendingAppearance;
     private DispatcherOperation? _pendingFullscreen;
     private bool _hiddenForFullscreen;
+    private bool WatchFullscreen => _settings.AutoHideOnFullscreen ||
+        (_settings.TopClockEnabled && _settings.TopClockHideOnFullscreen);
     private AppearanceSettings _settings;
     private SettingsWatcher? _settingsWatcher;
     private bool _statusRefreshPending;
@@ -96,6 +98,7 @@ public partial class MainWindow : Window
         _statusTimer.Tick += RefreshStatus;
         Loaded += (_, _) =>
         {
+            ConfigureTopClock();
             UpdateShadow();
             _statusTimer.Start();
             RefreshStatus(this, EventArgs.Empty);
@@ -176,7 +179,7 @@ public partial class MainWindow : Window
 
     private void QueueFullscreenCheck()
     {
-        if (_closing || !_settings.AutoHideOnFullscreen) return;
+        if (_closing || !WatchFullscreen) return;
         _pendingFullscreen ??= Dispatcher.InvokeAsync(() =>
         {
             _pendingFullscreen = null;
@@ -187,7 +190,9 @@ public partial class MainWindow : Window
     private void RefreshFullscreen()
     {
         if (_closing || _dragging || _floatingWindow is null) return;
-        var hide = _floatingWindow.ShouldHideForFullscreen(_settings.AutoHideOnFullscreen);
+        var monitor = _floatingWindow.FullscreenMonitor(WatchFullscreen);
+        var hide = _settings.AutoHideOnFullscreen && _floatingWindow.IsOnMonitor(monitor);
+        _floatingWindow.SetClockFullscreen(_settings.TopClockHideOnFullscreen && FloatingWindow.IsPrimary(monitor));
         if (hide == _hiddenForFullscreen) return;
 
         _hiddenForFullscreen = hide;
@@ -281,7 +286,7 @@ public partial class MainWindow : Window
             wParam is PbtApmPowerStatusChange or UsageSystemEvents.PbtApmResumeAutomatic)
             RefreshBattery();
 
-        if (_expanded && (message == WmTimeChange ||
+        if ((_expanded || _settings.TopClockEnabled) && (message == WmTimeChange ||
             (message == UsageSystemEvents.WmPowerBroadcast && wParam == UsageSystemEvents.PbtApmResumeAutomatic)))
         {
             RefreshClock(this, EventArgs.Empty);
@@ -601,7 +606,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            _clock.Stop();
+            if (!_settings.TopClockEnabled) _clock.Stop();
             CloseMenus();
             RefreshBattery();
         }
@@ -1006,11 +1011,12 @@ public partial class MainWindow : Window
 
     private void RefreshClock(object? sender, EventArgs e)
     {
-        if (!_expanded || _closing) return;
+        _clock.Stop();
+        if ((!_expanded && !_settings.TopClockEnabled) || _closing) return;
         var now = DateTime.Now;
         ClockText.Text = now.ToString("HH:mm", CultureInfo.InvariantCulture);
         ClockArea.ToolTip = now.ToString("yyyy年M月d日 dddd", CultureInfo.GetCultureInfo("zh-CN"));
-        _clock.Stop();
+        _floatingWindow?.SetClockText(ClockText.Text);
         _clock.Interval = TimeSpan.FromTicks(TimeSpan.TicksPerMinute - (now.Ticks % TimeSpan.TicksPerMinute));
         _clock.Start();
     }
@@ -1106,6 +1112,22 @@ public partial class MainWindow : Window
     private void LowBatteryReminder_Click(object sender, RoutedEventArgs e) =>
         SaveAppearance(_settings with { LowBatteryReminderEnabled = LowBatteryReminderItem.IsChecked });
 
+    private void ConfigureTopClock()
+    {
+        _floatingWindow?.ConfigureClock(_settings.TopClockEnabled ? (DataTemplate)FindResource("TopClockTemplate") : null,
+            _settings.TopClockHideNearPointer);
+        RefreshClock(this, EventArgs.Empty);
+        ApplyLayout();
+    }
+
+    private void TopClock_Click(object sender, RoutedEventArgs e) =>
+        SaveAppearance(_settings with
+        {
+            TopClockEnabled = TopClockEnabledItem.IsChecked,
+            TopClockHideNearPointer = TopClockHideNearPointerItem.IsChecked,
+            TopClockHideOnFullscreen = TopClockHideOnFullscreenItem.IsChecked
+        });
+
     private void AutoHideOnFullscreen_Click(object sender, RoutedEventArgs e) =>
         SaveAppearance(_settings with { AutoHideOnFullscreen = AutoHideOnFullscreenItem.IsChecked });
 
@@ -1154,6 +1176,12 @@ public partial class MainWindow : Window
                 ? updated.LowBatteryReminderEnabled : saved.LowBatteryReminderEnabled,
             AutoHideOnFullscreen = updated.AutoHideOnFullscreen != _settings.AutoHideOnFullscreen
                 ? updated.AutoHideOnFullscreen : saved.AutoHideOnFullscreen,
+            TopClockEnabled = updated.TopClockEnabled != _settings.TopClockEnabled
+                ? updated.TopClockEnabled : saved.TopClockEnabled,
+            TopClockHideNearPointer = updated.TopClockHideNearPointer != _settings.TopClockHideNearPointer
+                ? updated.TopClockHideNearPointer : saved.TopClockHideNearPointer,
+            TopClockHideOnFullscreen = updated.TopClockHideOnFullscreen != _settings.TopClockHideOnFullscreen
+                ? updated.TopClockHideOnFullscreen : saved.TopClockHideOnFullscreen,
             AutoCollapseEnabled = updated.AutoCollapseEnabled != _settings.AutoCollapseEnabled
                 ? updated.AutoCollapseEnabled : saved.AutoCollapseEnabled
         };
@@ -1176,6 +1204,9 @@ public partial class MainWindow : Window
             updated.TranslucentBackground != _settings.TranslucentBackground;
         var collapseChanged = updated.AutoCollapseEnabled != _settings.AutoCollapseEnabled ||
             updated.AutoCollapseDelaySeconds != _settings.AutoCollapseDelaySeconds;
+        var clockChanged = updated.TopClockEnabled != _settings.TopClockEnabled ||
+            updated.TopClockHideNearPointer != _settings.TopClockHideNearPointer ||
+            updated.TopClockHideOnFullscreen != _settings.TopClockHideOnFullscreen;
         var fullscreenChanged = updated.AutoHideOnFullscreen != _settings.AutoHideOnFullscreen;
         var folderChanged = updated.ShortcutFolder != _settings.ShortcutFolder;
         _settings = updated;
@@ -1185,7 +1216,8 @@ public partial class MainWindow : Window
         if (CentralHubTip.IsOpen) UpdateHubTip();
         UpdateThemeMenu();
         RefreshBattery();
-        if (fullscreenChanged) RefreshFullscreen();
+        if (clockChanged) ConfigureTopClock();
+        if (fullscreenChanged || clockChanged) RefreshFullscreen();
         if (collapseChanged) UpdateAutoCollapse();
         if (folderChanged)
         {
@@ -1207,6 +1239,9 @@ public partial class MainWindow : Window
         UsageReminderEnabledItem.IsChecked = _settings.UsageReminderEnabled;
         LowBatteryReminderItem.IsChecked = _settings.LowBatteryReminderEnabled;
         AutoHideOnFullscreenItem.IsChecked = _settings.AutoHideOnFullscreen;
+        TopClockEnabledItem.IsChecked = _settings.TopClockEnabled;
+        TopClockHideNearPointerItem.IsChecked = _settings.TopClockHideNearPointer;
+        TopClockHideOnFullscreenItem.IsChecked = _settings.TopClockHideOnFullscreen;
         AutoCollapseItem.IsChecked = _settings.AutoCollapseEnabled;
     }
 }

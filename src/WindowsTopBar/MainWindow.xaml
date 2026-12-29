@@ -22,6 +22,21 @@
         Foreground="#33353A">
     <Window.Resources>
         <CornerRadius x:Key="FloatingRadius">10</CornerRadius>
+        <Style x:Key="ClockTextStyle" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{DynamicResource {x:Static SystemFonts.MessageFontFamilyKey}}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <DataTemplate x:Key="TopClockTemplate">
+            <Grid IsHitTestVisible="False">
+                <Path Fill="#202020" Stretch="Fill"
+                      Data="M0,0 H88 Q80,0 80,8 V13 Q80,24 69,24 H19 Q8,24 8,13 V8 Q8,0 0,0 Z" />
+                <TextBlock Text="{Binding}" FontFamily="Consolas" FontSize="14" FontWeight="Bold"
+                           Typography.NumeralAlignment="Tabular" Foreground="#D4D4D4"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Grid>
+        </DataTemplate>
         <DataTemplate x:Key="ShadowTemplate">
             <!-- Blur the silhouette itself so clipping cannot expose a sharp black edge. -->
             <Border Margin="12" CornerRadius="{StaticResource FloatingRadius}" Background="Black"
@@ -166,6 +181,11 @@
                                       Click="LowBatteryReminder_Click" />
                             <MenuItem x:Name="AutoHideOnFullscreenItem" Header="全屏自动隐藏" IsCheckable="True"
                                       Click="AutoHideOnFullscreen_Click" />
+                            <MenuItem Header="顶部时钟">
+                                <MenuItem x:Name="TopClockEnabledItem" Header="显示顶部时钟" IsCheckable="True" Click="TopClock_Click" />
+                                <MenuItem x:Name="TopClockHideNearPointerItem" Header="鼠标靠近时隐藏" IsCheckable="True" Click="TopClock_Click" />
+                                <MenuItem x:Name="TopClockHideOnFullscreenItem" Header="全屏时隐藏" IsCheckable="True" Click="TopClock_Click" />
+                            </MenuItem>
                             <MenuItem x:Name="AutoCollapseItem" Header="自动收起" IsCheckable="True"
                                       Click="AutoCollapse_Click" />
                             <Separator />
@@ -293,8 +313,8 @@
                         <Border x:Name="ClockArea" Background="Transparent" Padding="10,0,14,0"
                                 Style="{StaticResource StatusTooltipTiming}"
                                 ToolTipService.Placement="Bottom" ToolTipService.HasDropShadow="False">
-                            <TextBlock x:Name="ClockText" VerticalAlignment="Center" FontSize="13"
-                                       FontWeight="SemiBold" AutomationProperties.Name="当前时间" />
+                            <TextBlock x:Name="ClockText" Style="{StaticResource ClockTextStyle}"
+                                       AutomationProperties.Name="当前时间" />
                         </Border>
                     </StackPanel>
                 </StackPanel>

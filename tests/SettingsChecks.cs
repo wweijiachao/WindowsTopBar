@@ -33,6 +33,7 @@ var reload = settings.GetMethod("TryReload")!;
 var prepare = settings.GetMethod("PrepareForEditing")!;
 try
 {
+    string[] clockOptions = ["TopClockEnabled", "TopClockHideNearPointer", "TopClockHideOnFullscreen"];
     var defaults = load.Invoke(null, [path])!;
     Require(Value(defaults, "LowBatteryReminderEnabled") is true && Value(defaults, "LowBatteryThreshold") is 20 &&
         Value(defaults, "CriticalBatteryThreshold") is 10, "Missing low battery defaults.");
@@ -53,6 +54,11 @@ try
     File.WriteAllText(path, """{"Theme":"Dark","ShortcutFolder":"Apps","QqOpenShortcut":"Ctrl+Shift+Q","UsageReminderEnabled":false,"UsageReminderFirstMinutes":40}""");
     prepare.Invoke(null, [path]);
     var migrated = ReadSettings();
+    foreach (var key in clockOptions)
+    {
+        Require(Value(defaults, key) is true && (bool?)migrated[key] is true, $"Missing default for {key}.");
+        migrated[key] = false;
+    }
     Require((bool?)migrated["LowBatteryReminderEnabled"] is true && (int?)migrated["LowBatteryThreshold"] == 20 &&
         (int?)migrated["CriticalBatteryThreshold"] == 10, "Missing low battery migration.");
     migrated["LowBatteryReminderEnabled"] = false;
@@ -81,6 +87,8 @@ try
     Require(Value(updated, "WeChatOpenShortcut") as string == "Alt+F8", "Did not reload the edited WeChat shortcut.");
     Require(settings.GetMethod("TrySave")!.Invoke(updated, [path]) is true, "Settings save failed.");
     var saved = ReadSettings();
+    foreach (var key in clockOptions)
+        Require(Value(updated, key) is false && (bool?)saved[key] is false, $"Lost {key} setting.");
     Require((bool?)saved["LowBatteryReminderEnabled"] is false && (int?)saved["LowBatteryThreshold"] == 35 &&
         (int?)saved["CriticalBatteryThreshold"] == 15, "Lost low battery settings.");
     Require((bool?)saved["AutoCollapseEnabled"] is false && (int?)saved["AutoCollapseDelaySeconds"] == 7,

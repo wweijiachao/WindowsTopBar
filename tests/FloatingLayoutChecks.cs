@@ -73,6 +73,23 @@ for (var x = -1920; x <= -72; x += 19)
     }
 }
 
+var floating = assembly.GetType("WindowsTopBar.FloatingWindow", true)!;
+var clockLeft = floating.GetMethod("ClockLeft", BindingFlags.NonPublic | BindingFlags.Static)!;
+int ClockX(int x, int y, int width) => (int)clockLeft.Invoke(null,
+    [1000, 88, 24, 6, Activator.CreateInstance(layout, x, y, width, 36, false, 0, false)])!;
+Check(ClockX(482, 30, 36) == 456, "Clock above default hub");
+Check(ClockX(482, 0, 36) == 388, "Clock avoids saved hub");
+Check(ClockX(100, 0, 400) == 506, "Clock avoids expanded panel");
+Check(ClockX(-500, 0, 490) == 456, "Secondary monitor cannot displace clock");
+var restore = floating.GetMethod("ClockRestoreTime", BindingFlags.NonPublic | BindingFlags.Static)!;
+long? Tick(long? previous, bool near, long now) => (long?)restore.Invoke(null, [previous, near, now]);
+Check(Tick(null, false, 0) is null, "Initially visible");
+var waiting = Tick(null, true, 10);
+var deadline = Tick(waiting, false, 20);
+Check(waiting != null && deadline == 520 && Tick(deadline, false, 519) == deadline &&
+    Tick(deadline, false, 520) is null, "Restore after 500 ms");
+Check(Tick(Tick(deadline, true, 400), false, 600) == 1100, "Reentry restarts delay");
+
 var workArea = new Rect(-1000, 0, 1000, 800);
 Check(Panel(-950, 12, 300) == new Point(-1000, 56), "Quick settings near left edge");
 Check(Panel(-350, 764, 300) == new Point(-408, 456), "Quick settings above strip");
