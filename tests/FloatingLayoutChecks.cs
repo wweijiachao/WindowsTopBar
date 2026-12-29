@@ -14,10 +14,24 @@ var assembly = Assembly.LoadFrom(Path.GetFullPath(args[0]));
 var position = assembly.GetType("WindowsTopBar.FloatingPosition", true)!;
 var layout = assembly.GetType("WindowsTopBar.FloatingLayout", true)!;
 var calculate = layout.GetMethod("Calculate")!;
+var dragged = layout.GetMethod("DraggedHubX")!;
 var origin = assembly.GetType("WindowsTopBar.SystemShortcuts", true)!
     .GetMethod("PanelOrigin", BindingFlags.Static | BindingFlags.NonPublic)!;
 
 Check(Layout(100, false, false) == (100, 36, false, 0), "Collapsed hub");
+Check(Layout(100, false, false, battery: true) == (36, 100, false, 0), "Battery left of the hub");
+Check(Layout(100, true, false, battery: true) == (36, 122, false, 0), "Toggle after hub");
+Check(Layout(100, true, false, battery: true, warning: false) == (100, 58, false, 0), "Normal battery hidden");
+Check(Layout(100, true, true, battery: true) == (36, 388, false, 2), "Right strip beside battery");
+Check(Layout(10, false, false, battery: true) == (0, 100, false, 0), "Shift away from left edge");
+Check(Layout(10, false, false) == (10, 36, false, 0), "Restore left edge anchor");
+Check(Layout(964, false, false, battery: true) == (900, 100, false, 0), "Battery at right edge");
+Check(Layout(964, true, false, battery: true) == (878, 122, true, 0), "Right-edge toggle points left");
+Check(Layout(964, true, true, battery: true) == (612, 388, true, 2), "Left strip before battery");
+Check(Layout(964, true, true, battery: true, warning: false) == Layout(964, true, true, battery: true),
+    "Battery level cannot change expanded geometry");
+Check(Layout(-54, true, false, dpi: 144, start: -1500, end: 0, battery: true) == (-183, 183, true, 0),
+    "Battery on scaled secondary monitor");
 Check(Layout(100, true, false) == (100, 58, false, 0), "Right hover");
 Check(Layout(100, true, true) == (100, 324, false, 2), "Right expansion");
 Check(Layout(964, true, false) == (942, 58, true, 0), "Left hover");
@@ -47,6 +61,16 @@ for (var x = -1920; x <= -72; x += 19)
     Check(actual == Math.Min(x, -group) && result.x >= -1920 && result.x + result.width <= 0, "Anchor or screen boundary");
     Check(result.pins >= 0 && result.pins <= pins, "Pin count");
     Check(result.width == (int)Math.Ceiling((378.3 + 33 * result.pins) * dpi / 96d), "Unused or clipped space");
+    var leftLimit = -1920 + (int)(64 * dpi / 96);
+    foreach (var expanded in new[] { false, true })
+    {
+        var frame = Layout(x, true, expanded, pins, 320.3, dpi, -1920, 0, battery: true);
+        var anchor = (int)dragged.Invoke(null, [frame.x, frame.x + frame.width, dpi, expanded && frame.left, true])!;
+        Check(anchor == Math.Clamp(x, leftLimit, -group), "Battery changed hub or drag anchor");
+        Check(frame.x >= -1920 && frame.x + frame.width <= 0, "Battery outside work area");
+        Check(frame.left == Layout(x, true, false, pins, 320.3, dpi, -1920, 0, true, false).left,
+            "Hover direction differs from expansion");
+    }
 }
 
 var workArea = new Rect(-1000, 0, 1000, 800);
@@ -59,11 +83,12 @@ Point? Panel(int x, int y, int height) => (Point?)origin.Invoke(null,
     [new Rect(x, y, 350, 36), workArea, new Size(400, height), 8]);
 
 (int x, int width, bool left, int pins) Layout(int x, bool hover, bool expanded,
-    int pins = 2, double content = 200, uint dpi = 96, int start = 0, int end = 1000)
+    int pins = 2, double content = 200, uint dpi = 96, int start = 0, int end = 1000, bool battery = false, bool warning = true)
 {
     var anchor = Activator.CreateInstance(position, x, 25)!;
-    var result = calculate.Invoke(null, [anchor, start, 0, end, 800, dpi, hover, expanded, content, pins])!;
+    var result = calculate.Invoke(null, [anchor, start, 0, end, 800, dpi, hover, expanded, content, pins, battery, warning])!;
     T Get<T>(string name) => (T)layout.GetProperty(name)!.GetValue(result)!;
+    Check(Get<bool>("ShowBattery") == (battery && (expanded || warning)), "Battery visibility");
     Check(Get<int>("Y") == 25, "Vertical drift");
     return (Get<int>("X"), Get<int>("Width"), Get<bool>("OpensLeft"), Get<int>("VisiblePins"));
 }

@@ -34,6 +34,8 @@ var prepare = settings.GetMethod("PrepareForEditing")!;
 try
 {
     var defaults = load.Invoke(null, [path])!;
+    Require(Value(defaults, "LowBatteryReminderEnabled") is true && Value(defaults, "LowBatteryThreshold") is 20 &&
+        Value(defaults, "CriticalBatteryThreshold") is 10, "Missing low battery defaults.");
     Require(reload.Invoke(null, [path]) is null, "A missing file must not reset active settings.");
     Require(Value(defaults, "AutoCollapseEnabled") is true && Value(defaults, "AutoCollapseDelaySeconds") is 3,
         "Auto-collapse should default to three seconds.");
@@ -51,6 +53,11 @@ try
     File.WriteAllText(path, """{"Theme":"Dark","ShortcutFolder":"Apps","QqOpenShortcut":"Ctrl+Shift+Q","UsageReminderEnabled":false,"UsageReminderFirstMinutes":40}""");
     prepare.Invoke(null, [path]);
     var migrated = ReadSettings();
+    Require((bool?)migrated["LowBatteryReminderEnabled"] is true && (int?)migrated["LowBatteryThreshold"] == 20 &&
+        (int?)migrated["CriticalBatteryThreshold"] == 10, "Missing low battery migration.");
+    migrated["LowBatteryReminderEnabled"] = false;
+    migrated["LowBatteryThreshold"] = 35;
+    migrated["CriticalBatteryThreshold"] = 15;
     Require((bool?)migrated["AutoCollapseEnabled"] is true && (int?)migrated["AutoCollapseDelaySeconds"] == 3,
         "Missing auto-collapse defaults after migration.");
     Require((bool?)migrated["AutoHideOnFullscreen"] is true, "Migration omitted fullscreen hiding.");
@@ -74,6 +81,8 @@ try
     Require(Value(updated, "WeChatOpenShortcut") as string == "Alt+F8", "Did not reload the edited WeChat shortcut.");
     Require(settings.GetMethod("TrySave")!.Invoke(updated, [path]) is true, "Settings save failed.");
     var saved = ReadSettings();
+    Require((bool?)saved["LowBatteryReminderEnabled"] is false && (int?)saved["LowBatteryThreshold"] == 35 &&
+        (int?)saved["CriticalBatteryThreshold"] == 15, "Lost low battery settings.");
     Require((bool?)saved["AutoCollapseEnabled"] is false && (int?)saved["AutoCollapseDelaySeconds"] == 7,
         "Save lost custom auto-collapse preferences.");
     Require((bool?)saved["AutoHideOnFullscreen"] is false, "Save lost the fullscreen preference.");
@@ -83,6 +92,16 @@ try
         "Save lost a customized shortcut.");
     Require((bool?)saved["UsageReminderEnabled"] == false, "Save lost the disabled reminder preference.");
 
+    foreach (var (low, critical) in new[] { (101, 10), (20, 20), (8, 15), (20, 0) })
+    {
+        saved["LowBatteryThreshold"] = low;
+        saved["CriticalBatteryThreshold"] = critical;
+        File.WriteAllText(path, saved.ToJsonString());
+        Require(reload.Invoke(null, [path]) is null, "Reload accepted invalid battery thresholds.");
+        var fallback = load.Invoke(null, [path])!;
+        Require(Value(fallback, "LowBatteryThreshold") is 20 && Value(fallback, "CriticalBatteryThreshold") is 10 &&
+            Value(fallback, "LowBatteryReminderEnabled") is false, "Battery fallback reset unrelated preferences.");
+    }
     foreach (var delay in new[] { "0", "-1", "2147483647", "1.5", "null", "{}", "\"bad\"" })
     {
         File.WriteAllText(path, "{\"AutoCollapseEnabled\":false,\"AutoCollapseDelaySeconds\":" + delay + "}");

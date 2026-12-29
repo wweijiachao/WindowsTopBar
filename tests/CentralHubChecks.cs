@@ -55,6 +55,14 @@ internal static class CentralHubChecks
             "Right-click settings and the usage menu must be separate.");
 
         toggle.Visibility = Visibility.Visible;
+        var compactBattery = Find<Border>("BatteryArea");
+        Check(ContextMenuService.GetIsEnabled(compactBattery) && compactBattery.ContextMenu == hub.ContextMenu,
+            "The passive battery area should share the hub settings menu.");
+        compactBattery.Visibility = Visibility.Visible;
+        Arrange(122);
+        Check(LeftOf(compactBattery) == 0 && LeftOf(hub) == 64 && LeftOf(toggle) == 100 &&
+            Find<MenuItem>("LowBatteryReminderItem").IsCheckable, "Unexpected compact battery layout.");
+        compactBattery.Visibility = Visibility.Collapsed;
         Arrange(58);
         Check(LeftOf(toggle) == 36 && LeftOf(hub) == 0, "Hover should reveal a neighboring button.");
         host.Visibility = Visibility.Visible;
@@ -75,11 +83,16 @@ internal static class CentralHubChecks
         Check(LeftOf(qq) < LeftOf(weChat) && LeftOf(weChat) < LeftOf(clash) && RightOf(clash) <= RightOf(apps),
             "Application buttons should fit in order.");
         Check(Math.Abs(RightOf(clock) - 58 - expanded) < 0.01, "The clock must finish the strip.");
+        compactBattery.Visibility = Visibility.Visible;
+        Arrange(122 + expanded);
+        Check(LeftOf(compactBattery) == 0 && LeftOf(hub) == 64 && LeftOf(toggle) == 100 &&
+            ContentWidth() == expanded, "Battery must stay outside the system controls.");
         DockPanel.SetDock(Find<StackPanel>("HubGroup"), Dock.Right);
         clash.Visibility = Visibility.Collapsed;
         var reduced = ContentWidth();
-        Arrange(58 + reduced);
-        Check(reduced < expanded && Math.Abs(RightOf(clock) - LeftOf(hub)) < 0.01 &&
+        Arrange(122 + reduced);
+        Check(reduced < expanded && Math.Abs(RightOf(clock) - LeftOf(compactBattery)) < 0.01 &&
+            Math.Abs(RightOf(compactBattery) - LeftOf(hub)) < 0.01 &&
             Math.Abs(RightOf(hub) - LeftOf(toggle)) < 0.01, "The toggle must stay to the right of the hub.");
 
         Console.WriteLine("Central hub layout checks passed.");

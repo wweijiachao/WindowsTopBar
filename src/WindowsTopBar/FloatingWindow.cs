@@ -48,6 +48,7 @@ internal sealed partial class FloatingWindow : IDisposable
 
     private readonly nint _handle;
     private FloatingPosition? _position;
+    private bool _batteryVisible;
     private HwndSource? _shadow;
     private double _shadowMargin;
     public System.Windows.Rect WorkArea { get; private set; } = System.Windows.Rect.Empty;
@@ -162,7 +163,7 @@ internal sealed partial class FloatingWindow : IDisposable
     }
 
     public FloatingLayout? ApplyLayout(bool showToggle, bool expanded, double contentWidth, int pinCount,
-        bool afterDrag = false, bool hubOnRight = false)
+        bool afterDrag = false, bool hubOnRight = false, bool hasBattery = false, bool batteryWarning = false)
     {
         var dpi = GetDpiForWindow(_handle);
         if (dpi == 0 || !GetWindowRect(_handle, out var current))
@@ -173,7 +174,7 @@ internal sealed partial class FloatingWindow : IDisposable
         var desired = _position;
         if (afterDrag)
         {
-            var hubX = hubOnRight ? current.Right - FloatingLayout.HubGroupWidth(dpi) : current.Left;
+            var hubX = FloatingLayout.DraggedHubX(current.Left, current.Right, dpi, expanded && hubOnRight, _batteryVisible);
             desired = new FloatingPosition(hubX, current.Top);
         }
         var probe = desired ?? default;
@@ -199,7 +200,7 @@ internal sealed partial class FloatingWindow : IDisposable
         var area = info.WorkArea;
         WorkArea = new System.Windows.Rect(area.Left, area.Top, area.Right - area.Left, area.Bottom - area.Top);
         var target = FloatingLayout.Calculate(desired, area.Left, area.Top, area.Right, area.Bottom,
-            dpi, showToggle, expanded, contentWidth, pinCount);
+            dpi, showToggle, expanded, contentWidth, pinCount, hasBattery, batteryWarning);
         if ((target.X != current.Left || target.Y != current.Top ||
             target.Width != current.Right - current.Left || target.Height != current.Bottom - current.Top) &&
             !SetWindowPos(_handle, 0, target.X, target.Y, target.Width, target.Height, SwpNoActivate | SwpNoZOrder))
@@ -217,6 +218,7 @@ internal sealed partial class FloatingWindow : IDisposable
                 AppearanceSettings.TrySavePosition(AppearanceSettings.PositionPath, anchor);
             }
         }
+        _batteryVisible = target.ShowBattery;
         return target;
     }
 

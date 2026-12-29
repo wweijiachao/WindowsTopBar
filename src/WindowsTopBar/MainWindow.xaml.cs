@@ -17,6 +17,7 @@ namespace WindowsTopBar;
 public partial class MainWindow : Window
 {
     private const int WmTimeChange = 0x001E;
+    private const int PbtApmPowerStatusChange = 0x000A;
     private const int WmSettingChange = 0x001A;
     private const int SpiSetWorkArea = 0x002F;
     private const int WmDisplayChange = 0x007E;
@@ -46,6 +47,10 @@ public partial class MainWindow : Window
     private readonly HashSet<string> _openingShortcuts = new(StringComparer.OrdinalIgnoreCase);
     private UsageSystemEvents? _usageSystemEvents;
     private UsagePhase _usagePhase;
+    private BatteryStatus? _battery;
+    private BatteryWarning _batteryWarning;
+    private Brush _lowBatteryBrush = Brushes.DarkOrange;
+    private Brush _criticalBatteryBrush = Brushes.Red;
     private readonly MessengerWindows _messengers = new();
     private readonly MessengerReminders _reminders = new();
     private Messenger? HubMessenger => _expanded ? null : _reminders.Current;
@@ -213,6 +218,11 @@ public partial class MainWindow : Window
     {
         var background = dark ? DarkBackground : LightBackground;
         Foreground = highContrast ? SystemColors.WindowTextBrush : FrozenBrush(dark ? LightText : DarkText);
+        _lowBatteryBrush = highContrast ? Foreground : FrozenBrush(dark
+            ? Color.FromRgb(255, 180, 84) : Color.FromRgb(166, 76, 0));
+        _criticalBatteryBrush = highContrast ? Foreground : FrozenBrush(dark
+            ? Color.FromRgb(255, 122, 122) : Color.FromRgb(188, 30, 38));
+        UpdateBatteryColor();
         UsageReminderSolid.Fill = highContrast ? SystemColors.WindowTextBrush : FrozenBrush(dark
             ? Color.FromRgb(217, 173, 106)
             : Color.FromRgb(148, 99, 30));
@@ -272,6 +282,10 @@ public partial class MainWindow : Window
             QueueLayout();
         }
 
+        if (!_closing && message == UsageSystemEvents.WmPowerBroadcast &&
+            wParam is PbtApmPowerStatusChange or UsageSystemEvents.PbtApmResumeAutomatic)
+            RefreshBattery();
+
         if (_expanded && (message == WmTimeChange ||
             (message == UsageSystemEvents.WmPowerBroadcast && wParam == UsageSystemEvents.PbtApmResumeAutomatic)))
         {
@@ -290,10 +304,45 @@ public partial class MainWindow : Window
         return 0;
     }
 
+    private void UpdateBatteryColor()
+    {
+        BatteryVisual.Foreground = BatteryText.Foreground = _batteryWarning switch
+        {
+            BatteryWarning.Critical => _criticalBatteryBrush,
+            BatteryWarning.Low => _lowBatteryBrush,
+            _ => Foreground
+        };
+    }
+
+    private void RefreshBattery()
+    {
+        if (!_expanded && !_settings.LowBatteryReminderEnabled && _batteryWarning == BatteryWarning.None &&
+            !IsMouseOver) return;
+        var battery = SystemStatus.ReadBattery();
+        var warning = battery.Warning(_settings.LowBatteryReminderEnabled,
+            _settings.LowBatteryThreshold, _settings.CriticalBatteryThreshold);
+        if (_batteryWarning != warning)
+        {
+            _batteryWarning = warning;
+            UpdateBatteryColor();
+            QueueLayout();
+        }
+        if (_battery == battery) return;
+        if (_battery?.HasBattery != battery.HasBattery) QueueLayout();
+        _battery = battery;
+        BatteryText.Text = battery.Percentage is int percentage ? $"{percentage}%" : "—";
+        BatteryVisual.Content = battery;
+        var tip = $"电池 {BatteryText.Text}{(battery.Charging ? " · 充电中" : "")}";
+        if (battery.RemainingTime is { } remaining) tip += $" · 预计剩余 {remaining}";
+        BatteryArea.ToolTip = tip;
+        AutomationProperties.SetName(BatteryArea, tip);
+    }
+
     private async void RefreshStatus(object? sender, EventArgs e)
     {
         RefreshFullscreen();
         RefreshUsageReminder();
+        RefreshBattery();
         if (!_expanded && _reminders.Current is null) return;
         if (_expanded && _shortcutRead.IsCompleted) _shortcutRead = RefreshShortcutsAsync();
         if (_statusRefreshPending)
@@ -312,8 +361,8 @@ public partial class MainWindow : Window
                 if (!_closing) ApplyMessengerStatus(running, qqFlashAtStart, weChatFlashAtStart);
                 return;
             }
-            var (battery, wifi, audio, messengers, clashVerge) = await Task.Run(() =>
-                (SystemStatus.ReadBattery(), SystemStatus.ReadWifi(), AudioStatus.Read(),
+            var (wifi, audio, messengers, clashVerge) = await Task.Run(() =>
+                (SystemStatus.ReadWifi(), AudioStatus.Read(),
                     MessengerWindows.ReadRunning(), ClashVergeTray.ReadStatus()));
             if (_closing)
             {
@@ -324,16 +373,6 @@ public partial class MainWindow : Window
             ClashVergeButton.Visibility = clashVerge.Running ? Visibility.Visible : Visibility.Collapsed;
             _clashVergeTunEnabled = clashVerge.TunEnabled;
             UpdateClashVergeTunDot();
-
-            BatteryIndicator.Visibility = battery.HasBattery ? Visibility.Visible : Visibility.Collapsed;
-            BatteryText.Text = battery.Percentage is int percentage ? $"{percentage}%" : "—";
-            BatteryFill.Width = battery.Charging ? 0 : 14.5 * battery.Percentage.GetValueOrDefault() / 100;
-            BatteryCharging.Visibility = battery.Charging ? Visibility.Visible : Visibility.Collapsed;
-            BatteryIndicator.ToolTip = $"电池 {BatteryText.Text}{(battery.Charging ? " · 充电中" : "")}";
-            if (battery.RemainingTime is { } remaining)
-            {
-                BatteryIndicator.ToolTip += $" · 预计剩余 {remaining}";
-            }
 
             WifiDisconnected.Visibility = wifi.Connected == false ? Visibility.Visible : Visibility.Collapsed;
             WifiIcon.ToolTip = wifi.Ssid ?? (wifi.Connected switch
@@ -505,7 +544,11 @@ public partial class MainWindow : Window
 
     private void Window_MouseOverChanged(object sender, MouseEventArgs e)
     {
-        if (!_expanded && !_dragging) QueueLayout();
+        if (!_expanded && !_dragging)
+        {
+            if (IsMouseOver && !_settings.LowBatteryReminderEnabled) RefreshBattery();
+            QueueLayout();
+        }
         UpdateAutoCollapse();
     }
 
@@ -562,6 +605,7 @@ public partial class MainWindow : Window
             _clock.Stop();
             _inputTimer.Stop();
             CloseMenus();
+            RefreshBattery();
         }
         ApplyLayout();
         UpdateAutoCollapse();
@@ -595,12 +639,14 @@ public partial class MainWindow : Window
         var showToggle = _expanded || IsMouseOver;
         var contentWidth = showToggle ? MeasureControls() : 0;
         var layout = _floatingWindow.ApplyLayout(showToggle, _expanded, contentWidth,
-            _shortcuts.Pinned.Length, afterDrag, _opensLeft);
+            _shortcuts.Pinned.Length, afterDrag, _opensLeft, _battery?.HasBattery == true,
+            _batteryWarning != BatteryWarning.None);
         if (layout is not { } result) return;
 
         _opensLeft = result.OpensLeft;
         var dock = _opensLeft ? Dock.Right : Dock.Left;
         DockPanel.SetDock(HubGroup, dock);
+        BatteryArea.Visibility = result.ShowBattery ? Visibility.Visible : Visibility.Collapsed;
         ExpandButton.Visibility = showToggle ? Visibility.Visible : Visibility.Collapsed;
         ArrowDirection.ScaleX = _expanded == _opensLeft ? 1 : -1;
         AutomationProperties.SetName(ExpandButton, _expanded ? "收起" : "展开");
@@ -1084,6 +1130,9 @@ public partial class MainWindow : Window
     private void UsageReminderEnabled_Click(object sender, RoutedEventArgs e) =>
         SaveAppearance(_settings with { UsageReminderEnabled = UsageReminderEnabledItem.IsChecked });
 
+    private void LowBatteryReminder_Click(object sender, RoutedEventArgs e) =>
+        SaveAppearance(_settings with { LowBatteryReminderEnabled = LowBatteryReminderItem.IsChecked });
+
     private void AutoHideOnFullscreen_Click(object sender, RoutedEventArgs e) =>
         SaveAppearance(_settings with { AutoHideOnFullscreen = AutoHideOnFullscreenItem.IsChecked });
 
@@ -1128,6 +1177,8 @@ public partial class MainWindow : Window
                 ? updated.TranslucentBackground : saved.TranslucentBackground,
             UsageReminderEnabled = updated.UsageReminderEnabled != _settings.UsageReminderEnabled
                 ? updated.UsageReminderEnabled : saved.UsageReminderEnabled,
+            LowBatteryReminderEnabled = updated.LowBatteryReminderEnabled != _settings.LowBatteryReminderEnabled
+                ? updated.LowBatteryReminderEnabled : saved.LowBatteryReminderEnabled,
             AutoHideOnFullscreen = updated.AutoHideOnFullscreen != _settings.AutoHideOnFullscreen
                 ? updated.AutoHideOnFullscreen : saved.AutoHideOnFullscreen,
             AutoCollapseEnabled = updated.AutoCollapseEnabled != _settings.AutoCollapseEnabled
@@ -1160,6 +1211,7 @@ public partial class MainWindow : Window
         UpdateUsageReminder(now);
         if (CentralHubTip.IsOpen) UpdateHubTip();
         UpdateThemeMenu();
+        RefreshBattery();
         if (fullscreenChanged) RefreshFullscreen();
         if (collapseChanged) UpdateAutoCollapse();
         if (folderChanged)
@@ -1180,6 +1232,7 @@ public partial class MainWindow : Window
         SystemThemeItem.IsChecked = _settings.Theme == TopBarTheme.System;
         TranslucentItem.IsChecked = _settings.TranslucentBackground;
         UsageReminderEnabledItem.IsChecked = _settings.UsageReminderEnabled;
+        LowBatteryReminderItem.IsChecked = _settings.LowBatteryReminderEnabled;
         AutoHideOnFullscreenItem.IsChecked = _settings.AutoHideOnFullscreen;
         AutoCollapseItem.IsChecked = _settings.AutoCollapseEnabled;
     }

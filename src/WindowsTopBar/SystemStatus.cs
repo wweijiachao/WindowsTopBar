@@ -4,6 +4,21 @@ using System.Text;
 
 namespace WindowsTopBar;
 
+internal enum BatteryWarning { None, Low, Critical }
+
+internal readonly record struct BatteryStatus(int? Percentage, bool Charging, bool HasBattery,
+    bool OnBattery, string? RemainingTime)
+{
+    public double FillWidth => Charging ? 0 : 14.5 * Percentage.GetValueOrDefault() / 100;
+
+    public BatteryWarning Warning(bool enabled, int low, int critical)
+    {
+        if (!enabled || !HasBattery || !OnBattery || Charging || Percentage is not int value ||
+            value < 0 || value > low) return BatteryWarning.None;
+        return value <= critical ? BatteryWarning.Critical : BatteryWarning.Low;
+    }
+}
+
 internal static class SystemStatus
 {
     private const uint WmImeControl = 0x0283;
@@ -78,15 +93,15 @@ internal static class SystemStatus
     private static bool TryReadIme(nint ime, uint command, out nuint value) =>
         SendMessageTimeoutW(ime, WmImeControl, command, 0, AbortIfHung, ImeQueryTimeout, out value) != 0;
 
-    public static (int? Percentage, bool Charging, bool HasBattery, string? RemainingTime) ReadBattery()
+    public static BatteryStatus ReadBattery()
     {
         if (!GetSystemPowerStatus(out var status) || status.BatteryFlags == 255)
         {
-            return (null, false, true, null);
+            return new(null, false, true, false, null);
         }
 
-        return (status.Percentage <= 100 ? status.Percentage : null,
-            (status.BatteryFlags & 8) != 0, (status.BatteryFlags & 128) == 0,
+        return new(status.Percentage <= 100 ? status.Percentage : null,
+            (status.BatteryFlags & 8) != 0, (status.BatteryFlags & 128) == 0, status.AcLineStatus == 0,
             FormatBatteryRemainingTime(status.AcLineStatus, status.BatteryFlags, status.BatteryLifeTime));
     }
 

@@ -100,6 +100,23 @@
             <Setter Property="StrokeEndLineCap" Value="Round" />
             <Setter Property="StrokeLineJoin" Value="Round" />
         </Style>
+        <DataTemplate x:Key="BatteryIcon">
+            <Canvas Width="23" Height="15">
+                <Rectangle Width="19" Height="11" Canvas.Left="1" Canvas.Top="2" RadiusX="2.5" RadiusY="2.5"
+                           StrokeThickness="1.4" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ContentControl}}" />
+                <Rectangle Width="1.7" Height="4.5" Canvas.Left="20.5" Canvas.Top="5.25" RadiusX="0.75" RadiusY="0.75"
+                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ContentControl}}" />
+                <Rectangle Width="{Binding FillWidth}" Height="6.5" Canvas.Left="3.25" Canvas.Top="4.25" RadiusX="1" RadiusY="1"
+                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ContentControl}}" />
+                <Path x:Name="BatteryCharging" Style="{StaticResource StatusGlyph}" Data="M 12,3.5 L 8.3,8 11.7,8 9.3,11.4"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ContentControl}}" Visibility="Collapsed" />
+            </Canvas>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Charging}" Value="True">
+                    <Setter TargetName="BatteryCharging" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
     </Window.Resources>
     <Window.ContextMenu>
         <ContextMenu x:Name="CentralHubMenu" Placement="Bottom" Opened="AppMenu_Opened" Closed="AppMenu_Closed">
@@ -111,6 +128,17 @@
         <Border x:Name="Surface" Background="#F1EFEB" CornerRadius="{StaticResource FloatingRadius}" />
         <DockPanel x:Name="Strip" Background="Transparent" SizeChanged="Strip_SizeChanged">
             <StackPanel x:Name="HubGroup" Orientation="Horizontal">
+                <Border x:Name="BatteryArea" Width="{x:Static local:FloatingLayout.BatteryWidth}"
+                        Visibility="Collapsed" Background="Transparent" Style="{StaticResource StatusTooltipTiming}"
+                        ContextMenuService.IsEnabled="True" ContextMenu="{Binding ContextMenu, ElementName=CentralHubButton}"
+                        AutomationProperties.HelpText="按住拖动，右键设置或退出">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                IsHitTestVisible="False" TextElement.FontSize="12" TextElement.FontWeight="SemiBold">
+                        <ContentControl x:Name="BatteryVisual" ContentTemplate="{StaticResource BatteryIcon}"
+                                        Focusable="False" VerticalAlignment="Center" />
+                        <TextBlock x:Name="BatteryText" Margin="4,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
                 <Button x:Name="CentralHubButton" Width="{x:Static local:FloatingLayout.HubSize}" Height="{x:Static local:FloatingLayout.HubSize}" Focusable="False" ContextMenuService.IsEnabled="True"
                         Template="{StaticResource FloatingButtonTemplate}"
                         Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -134,6 +162,8 @@
                             </MenuItem>
                             <MenuItem x:Name="UsageReminderEnabledItem" Header="使用提醒" IsCheckable="True"
                                       Click="UsageReminderEnabled_Click" />
+                            <MenuItem x:Name="LowBatteryReminderItem" Header="低电量提醒" IsCheckable="True"
+                                      Click="LowBatteryReminder_Click" />
                             <MenuItem x:Name="AutoHideOnFullscreenItem" Header="全屏自动隐藏" IsCheckable="True"
                                       Click="AutoHideOnFullscreen_Click" />
                             <MenuItem x:Name="AutoCollapseItem" Header="自动收起" IsCheckable="True"
@@ -268,19 +298,6 @@
                                     <Path x:Name="VolumeWaves" Style="{StaticResource StatusGlyph}" Data="M 11,5 Q 14,8 11,11 M 13.3,2.8 Q 18.3,8 13.3,13.2" />
                                     <Path x:Name="VolumeMute" Style="{StaticResource StatusGlyph}" Data="M 11,6 L 15,10 M 15,6 L 11,10" Visibility="Collapsed" />
                                 </Canvas>
-                                <StackPanel x:Name="BatteryIndicator" Orientation="Horizontal" Margin="14,0,0,0" Background="Transparent"
-                                            Style="{StaticResource StatusTooltipTiming}">
-                                    <TextBlock x:Name="BatteryText" Text="—" VerticalAlignment="Center" Margin="0,0,5,0" />
-                                    <Canvas Width="23" Height="15">
-                                        <Rectangle Width="19" Height="11" Canvas.Left="1" Canvas.Top="2" RadiusX="2.5" RadiusY="2.5"
-                                                   StrokeThickness="1.4" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                                        <Rectangle Width="1.7" Height="4.5" Canvas.Left="20.5" Canvas.Top="5.25" RadiusX="0.75" RadiusY="0.75"
-                                                   Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                                        <Rectangle x:Name="BatteryFill" Width="0" Height="6.5" Canvas.Left="3.25" Canvas.Top="4.25" RadiusX="1" RadiusY="1"
-                                                   Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                                        <Path x:Name="BatteryCharging" Style="{StaticResource StatusGlyph}" Data="M 12,3.5 L 8.3,8 11.7,8 9.3,11.4" Visibility="Collapsed" />
-                                    </Canvas>
-                                </StackPanel>
                             </StackPanel>
                         </Button>
                         <Border x:Name="ClockArea" Grid.Column="2" Background="Transparent" Padding="10,0,14,0"
