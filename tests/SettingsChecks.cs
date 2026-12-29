@@ -29,10 +29,12 @@ foreach (var invalid in new[] { null, "", "Ctrl++Alt+X", "Ctrl+Shift+", "Opt+R",
 var folder = Directory.CreateTempSubdirectory("topbar-settings-");
 var path = Path.Combine(folder.FullName, "settings.json");
 var load = settings.GetMethod("Load")!;
+var reload = settings.GetMethod("TryReload")!;
 var prepare = settings.GetMethod("PrepareForEditing")!;
 try
 {
     var defaults = load.Invoke(null, [path])!;
+    Require(reload.Invoke(null, [path]) is null, "A missing file must not reset active settings.");
     Require(Value(defaults, "AutoCollapseEnabled") is true && Value(defaults, "AutoCollapseDelaySeconds") is 3,
         "Auto-collapse should default to three seconds.");
     Require(Value(defaults, "AutoHideOnFullscreen") is true, "Fullscreen hiding should default to enabled.");
@@ -85,6 +87,7 @@ try
     {
         File.WriteAllText(path, "{\"AutoCollapseEnabled\":false,\"AutoCollapseDelaySeconds\":" + delay + "}");
         var invalid = load.Invoke(null, [path])!;
+        Require(reload.Invoke(null, [path]) is null, "Reload accepted an invalid delay.");
         Require(Value(invalid, "AutoCollapseEnabled") is false && Value(invalid, "AutoCollapseDelaySeconds") is 3,
             $"Invalid delay {delay} should reset only the delay.");
     }
@@ -97,6 +100,7 @@ try
 
     File.WriteAllText(path, """{"Theme":"Dark","UsageReminderEnabled":false,"UsageReminderFirstMinutes":"invalid","UsageReminderSecondMinutes":3}""");
     var invalidMinutes = load.Invoke(null, [path])!;
+    Require(reload.Invoke(null, [path]) is null, "Reload accepted invalid reminder thresholds.");
     Require(Value(invalidMinutes, "UsageReminderFirstMinutes") is 60 && Value(invalidMinutes, "UsageReminderSecondMinutes") is 90 &&
         Value(invalidMinutes, "UsageReminderEnabled") is false && Value(invalidMinutes, "Theme")?.ToString() == "Dark",
         "Invalid times should only reset the timing thresholds.");

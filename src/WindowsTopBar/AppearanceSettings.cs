@@ -27,11 +27,7 @@ internal sealed record AppearanceSettings
     public bool AutoCollapseEnabled { get; init; } = true;
 
     [JsonConverter(typeof(IntervalConverter))]
-    public int AutoCollapseDelaySeconds
-    {
-        get;
-        init => field = value is > 0 and <= int.MaxValue / 1000 ? value : DefaultAutoCollapseDelaySeconds;
-    } = DefaultAutoCollapseDelaySeconds;
+    public int AutoCollapseDelaySeconds { get; init; } = DefaultAutoCollapseDelaySeconds;
 
     [JsonConverter(typeof(IntervalConverter))]
     public int UsageReminderFirstMinutes { get; init; } = DefaultUsageReminderFirstMinutes;
@@ -55,7 +51,12 @@ internal sealed record AppearanceSettings
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
-    public static AppearanceSettings Load(string path)
+    public static AppearanceSettings Load(string path) => Read(path, strict: false) ?? new();
+
+    // An editor may briefly remove, lock or truncate the file while saving.
+    public static AppearanceSettings? TryReload(string path) => Read(path, strict: true);
+
+    private static AppearanceSettings? Read(string path, bool strict)
     {
         try
         {
@@ -63,25 +64,33 @@ internal sealed record AppearanceSettings
             var settings = JsonSerializer.Deserialize<AppearanceSettings>(file, JsonOptions);
             if (settings is null || !Enum.IsDefined(settings.Theme))
             {
-                return new();
+                return null;
             }
 
-            return settings.UsageReminderFirstMinutes > 0 && settings.UsageReminderSecondMinutes > settings.UsageReminderFirstMinutes
-                ? settings
-                : settings with
+            if (settings.AutoCollapseDelaySeconds is <= 0 or > int.MaxValue / 1000)
+            {
+                if (strict) return null;
+                settings = settings with { AutoCollapseDelaySeconds = DefaultAutoCollapseDelaySeconds };
+            }
+            if (settings.UsageReminderFirstMinutes <= 0 || settings.UsageReminderSecondMinutes <= settings.UsageReminderFirstMinutes)
+            {
+                if (strict) return null;
+                settings = settings with
                 {
                     UsageReminderFirstMinutes = DefaultUsageReminderFirstMinutes,
                     UsageReminderSecondMinutes = DefaultUsageReminderSecondMinutes
                 };
+            }
+            return settings;
         }
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
         {
-            return new();
+            return null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
         {
             Trace.TraceWarning("Could not load WindowsTopBar settings: {0}", error.Message);
-            return new();
+            return null;
         }
     }
 

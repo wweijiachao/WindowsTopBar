@@ -88,7 +88,7 @@ Alt+F4 不会退出。请右键选择「退出」，进程管理工具也可以�
 
 如果两侧都放不下常驻按钮，展开区域会临时向屏幕内侧平移。工作区仍然太窄时只缩放功能区。收起后主图标回到原位，重启后默认收起。
 
-Clash Verge 右键菜单、快速启动按钮的右键菜单及左键展开的列表，在前台切换至其他应用时自动关闭。
+主图标的使用状态菜单和右键设置菜单、快速启动的左右键菜单、Clash Verge 右键菜单，在点击菜单外部或切换到其他应用时关闭。菜单打开期间暂停自动收起。
 
 ### 固定快捷方式排序
 
@@ -145,13 +145,15 @@ Pinned/
 | `UsageReminderEnabled`       | `true`       | 启用连续计时和图标提醒，可右键单击图标切换 |
 | `AutoHideOnFullscreen`       | `true`       | 当前屏幕的前台应用全屏时隐藏悬浮窗 |
 | `AutoCollapseEnabled`        | `true`       | 展开后鼠标移出时自动收起，可右键切换 |
-| `AutoCollapseDelaySeconds`   | `3`          | 自动收起延迟，单位为秒。填写正整数，手动修改后重启生效，无效值回退到 3 秒 |
+| `AutoCollapseDelaySeconds`   | `3`          | 自动收起延迟，单位为秒。填写正整数，保存后按新时长重新倒计时 |
 | `UsageReminderFirstMinutes`  | `60`         | 首次提醒的累计分钟数                          |
 | `UsageReminderSecondMinutes` | `90`         | 再次提醒的累计分钟数，需大于首次                    |
 
 右键菜单中的设置改动会立即保存。深浅主题均使用无边框圆角和相同的轻阴影。「主题 → 半透明背景」开启时底色约为 94% 不透明度，关闭时使用实色。旧版亚克力开关的值继续生效，背景不再模糊桌面。高对比度模式使用系统实色和描边，隐藏阴影。
 
-关闭使用提醒会结束本轮计时，重新开启后从零开始。手动修改提醒时点后，重启应用即可使用新值。无效时点回退至默认的 60 和 90 分钟。
+**直接编辑配置无需重启。** 保存 `settings.json` 后，应用等待约 300 毫秒再读取主题、半透明背景、全屏自动隐藏、自动收起和使用提醒设置。比如将 `AutoCollapseDelaySeconds` 改为 `5`，正在进行的倒计时会从 5 秒重新开始。改动快捷方式目录时，展开状态下会刷新列表，收起状态下等下次展开再读取。
+
+修改提醒时点会按本轮已用时间重新判断图标。关闭使用提醒会结束本轮计时，重新开启后从零开始。运行时遇到文件暂时不可读、JSON 格式错误、无效延迟或无效提醒时点，保留上一次有效设置，修正后再次保存即可。启动时无效延迟回退到 3 秒，无效提醒时点回退至 60 和 90 分钟。
 
 ## 登录自启
 
@@ -174,6 +176,7 @@ dotnet run --artifacts-path artifacts/verification/FloatingLayoutChecks --file t
 dotnet run --artifacts-path artifacts/verification/FloatingPositionChecks --file tests/FloatingPositionChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/UsageReminderChecks --file tests/UsageReminderChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/SettingsChecks --file tests/SettingsChecks.cs -- $dll
+dotnet run --artifacts-path artifacts/verification/SettingsWatcherChecks --file tests/SettingsWatcherChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/ClashDashboardChecks --file tests/ClashDashboardChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/AutoCollapseChecks --file tests/AutoCollapseChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/FullscreenChecks --file tests/FullscreenChecks.cs -- $dll
@@ -228,6 +231,7 @@ src/WindowsTopBar/
   FloatingWindow.Fullscreen.cs           前台窗口尺寸监听和同屏全屏判断
   FloatingLayout.cs                      展开方向、宽度与固定按钮数量计算
   AppearanceSettings.cs                  本地配置读取与保存
+  SettingsWatcher.cs                     配置文件变更监听与后台重读
   ShortcutDirectory.cs                   快捷方式目录与启动
   PinnedShortcuts.cs                     固定快捷方式、首字信息和目录变更监听
   PinnedShortcutOrder.cs                 读取 order.json，稳定排列固定快捷方式

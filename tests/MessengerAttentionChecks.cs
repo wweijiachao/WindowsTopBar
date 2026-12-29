@@ -62,6 +62,8 @@ internal static class MessengerAttentionChecks
             usageButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             PumpFor(50);
             var usageMenu = (ContextMenu)window.FindName("CentralHubMenu");
+            var menus = (System.Collections.IDictionary)type.GetField("_menuOpenedAt", members)!.GetValue(window)!;
+            Check(menus.Contains(usageMenu), "The usage menu must participate in foreground dismissal.");
             Check(usageMenu.IsOpen && usageMenu.IsVisible && usageMenu.PlacementTarget == usageButton,
                 "The hub menu must open below the button while reminders are disabled.");
             Check(usageMenu.Items.Count == 2 &&
@@ -71,6 +73,16 @@ internal static class MessengerAttentionChecks
             Check(((UIElement)window.FindName("UsageStartRestItem")).Visibility == Visibility.Collapsed,
                 "The hub offered to start a rest while reminders were disabled.");
             usageMenu.IsOpen = false;
+            PumpFor(200);
+            Check(!menus.Contains(usageMenu), "Closed usage menu is still tracked.");
+            var settingsMenu = usageButton.ContextMenu!;
+            settingsMenu.PlacementTarget = usageButton;
+            settingsMenu.IsOpen = true;
+            PumpFor(50);
+            Check(menus.Contains(settingsMenu), "The settings menu must participate in foreground dismissal.");
+            settingsMenu.IsOpen = false;
+            PumpFor(200);
+            Check(!menus.Contains(settingsMenu), "Closed settings menu is still tracked.");
             window.UpdateLayout();
             Check(window.InputHitTest(new Point(18, 18)) is DependencyObject center && usageButton.IsAncestorOf(center),
                 "The reminder should receive input in the center of the floating window.");

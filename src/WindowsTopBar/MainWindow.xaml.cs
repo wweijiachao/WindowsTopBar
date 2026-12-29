@@ -41,6 +41,7 @@ public partial class MainWindow : Window
     private readonly ShortcutApplications _shortcutApplications = new();
     private ShortcutSnapshot _shortcuts = new([], []);
     private Task _shortcutRead = Task.CompletedTask;
+    private bool _shortcutFolderChanged;
     private int _visiblePins;
     private readonly HashSet<string> _openingShortcuts = new(StringComparer.OrdinalIgnoreCase);
     private UsageSystemEvents? _usageSystemEvents;
@@ -68,6 +69,7 @@ public partial class MainWindow : Window
     private DispatcherOperation? _pendingFullscreen;
     private bool _hiddenForFullscreen;
     private AppearanceSettings _settings;
+    private SettingsWatcher? _settingsWatcher;
     private bool _statusRefreshPending;
     private bool _inputRefreshPending;
     private bool _closing;
@@ -80,7 +82,7 @@ public partial class MainWindow : Window
     private ContextMenu? _shortcutsMenu;
     private readonly Dictionary<ContextMenu, uint> _menuOpenedAt = new();
     private nint _shortcutMenuForeground;
-    private int? _shortcutsDismissPress;
+    private (Button Target, int Timestamp)? _menuDismissPress;
 
     public MainWindow()
     {
@@ -117,6 +119,8 @@ public partial class MainWindow : Window
         _usageReminder.SetEnabled(_settings.UsageReminderEnabled, UsageSystemEvents.AwakeMilliseconds);
         _floatingWindow = new FloatingWindow(_source.Handle);
         _floatingWindow.ForegroundBoundsChanged += QueueFullscreenCheck;
+        _settingsWatcher = new SettingsWatcher(AppearanceSettings.FilePath,
+            new DispatcherSynchronizationContext(Dispatcher), ApplySettings);
         RefreshAppearance();
     }
 
@@ -129,18 +133,15 @@ public partial class MainWindow : Window
         }
 
         _closing = true;
+        _settingsWatcher?.Dispose();
         IsMouseCaptureWithinChanged -= Window_MouseCaptureChanged;
         _autoCollapseTimer.Stop();
         _autoCollapseTimer.Tick -= AutoCollapse_Tick;
         _pinnedShortcuts.Dispose();
-        CentralHubMenu.IsOpen = false;
+        CloseMenus();
         _usageSystemEvents?.Dispose();
         StopMessengerFlash(Messenger.QQ);
         StopMessengerFlash(Messenger.WeChat);
-        if (_shortcutsMenu is { IsOpen: true } menu)
-        {
-            menu.IsOpen = false;
-        }
 
         _windowLifetime.Cancel();
         _windowLifetime.Dispose();
@@ -194,9 +195,7 @@ public partial class MainWindow : Window
         _hiddenForFullscreen = hide;
         if (hide)
         {
-            CentralHubMenu.IsOpen = false;
-            if (CentralHubButton.ContextMenu is { } settingsMenu) settingsMenu.IsOpen = false;
-            foreach (var menu in _menuOpenedAt.Keys.ToArray()) menu.IsOpen = false;
+            CloseMenus();
             UpdateShadow();
             Hide();
         }
@@ -401,8 +400,16 @@ public partial class MainWindow : Window
         if (sender is ContextMenu menu)
         {
             _menuOpenedAt[menu] = unchecked((uint)Environment.TickCount);
+            menu.AddHandler(Mouse.PreviewMouseDownOutsideCapturedElementEvent,
+                new MouseButtonEventHandler(Menu_PreviewMouseDownOutside), handledEventsToo: true);
+            if (menu == CentralHubMenu) UpdateUsageReminder(UsageSystemEvents.AwakeMilliseconds);
             UpdateAutoCollapse();
         }
+    }
+
+    private void CloseMenus()
+    {
+        foreach (var menu in _menuOpenedAt.Keys.ToArray()) menu.IsOpen = false;
     }
 
     private void AppMenu_Closed(object sender, RoutedEventArgs e)
@@ -410,6 +417,8 @@ public partial class MainWindow : Window
         if (sender is ContextMenu menu)
         {
             _menuOpenedAt.Remove(menu);
+            menu.RemoveHandler(Mouse.PreviewMouseDownOutsideCapturedElementEvent,
+                new MouseButtonEventHandler(Menu_PreviewMouseDownOutside));
             UpdateAutoCollapse();
         }
     }
@@ -503,15 +512,13 @@ public partial class MainWindow : Window
     private void Window_MouseCaptureChanged(object sender, DependencyPropertyChangedEventArgs e) =>
         UpdateAutoCollapse();
 
-    private void HubMenu_Changed(object sender, RoutedEventArgs e) => UpdateAutoCollapse();
-
     internal static bool CanAutoCollapse(bool enabled, bool expanded, bool mouseOver,
         bool interacting, bool menuOpen, bool hidden) =>
         enabled && expanded && !mouseOver && !interacting && !menuOpen && !hidden;
 
     private bool ShouldAutoCollapse() => !_closing && CanAutoCollapse(
         _settings.AutoCollapseEnabled, _expanded, IsMouseOver, _dragging || IsMouseCaptureWithin,
-        _menuOpenedAt.Count != 0 || CentralHubMenu.IsOpen || CentralHubButton.ContextMenu?.IsOpen == true,
+        _menuOpenedAt.Count != 0,
         _hiddenForFullscreen);
 
     private void UpdateAutoCollapse()
@@ -554,7 +561,7 @@ public partial class MainWindow : Window
         {
             _clock.Stop();
             _inputTimer.Stop();
-            foreach (var menu in _menuOpenedAt.Keys.ToArray()) menu.IsOpen = false;
+            CloseMenus();
         }
         ApplyLayout();
         UpdateAutoCollapse();
@@ -680,6 +687,8 @@ public partial class MainWindow : Window
 
     private async Task RefreshShortcutsAsync(bool force = false)
     {
+        force |= _shortcutFolderChanged;
+        _shortcutFolderChanged = false;
         var snapshot = await _pinnedShortcuts.ReadAsync(force);
         if (!_closing && snapshot is not null) ApplyShortcuts(snapshot);
     }
@@ -715,23 +724,27 @@ public partial class MainWindow : Window
         if (_shortcutsMenu is { IsOpen: true } menu) PopulateShortcutsMenu(menu);
     }
 
-    private void Shortcuts_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private void MenuButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (_shortcutsDismissPress == e.Timestamp)
+        if (_menuDismissPress is { } press && press.Target == sender && press.Timestamp == e.Timestamp)
         {
             e.Handled = true;
         }
 
-        _shortcutsDismissPress = null;
+        _menuDismissPress = null;
     }
 
-    private void ShortcutsMenu_PreviewMouseDownOutside(object sender, MouseButtonEventArgs e)
+    private void Menu_PreviewMouseDownOutside(object sender, MouseButtonEventArgs e)
     {
-        if (e.ChangedButton == MouseButton.Left)
+        // Clicking the current foreground app need not trigger a foreground change.
+        if (sender is not ContextMenu menu || menu.IsMouseOver) return;
+        if (e.ChangedButton == MouseButton.Left && (menu == _shortcutsMenu || menu == CentralHubMenu)
+            && menu.PlacementTarget is Button button)
         {
             // WPF forwards the press that dismissed the menu to the underlying button.
-            _shortcutsDismissPress = e.Timestamp;
+            _menuDismissPress = (button, e.Timestamp);
         }
+        menu.IsOpen = false;
     }
 
     private async void Shortcuts_Click(object sender, RoutedEventArgs e)
@@ -747,8 +760,6 @@ public partial class MainWindow : Window
         var menu = new ContextMenu { PlacementTarget = ShortcutsButton, Placement = PlacementMode.Bottom };
         menu.Opened += AppMenu_Opened;
         menu.Closed += AppMenu_Closed;
-        menu.AddHandler(Mouse.PreviewMouseDownOutsideCapturedElementEvent,
-            new MouseButtonEventHandler(ShortcutsMenu_PreviewMouseDownOutside), handledEventsToo: true);
         menu.Items.Add(new MenuItem { Header = "正在读取…", IsEnabled = false });
         _shortcutsMenu = menu;
         menu.IsOpen = true;
@@ -1064,12 +1075,6 @@ public partial class MainWindow : Window
         CentralHubMenu.IsOpen = true;
     }
 
-    private void CentralHubMenu_Opened(object sender, RoutedEventArgs e)
-    {
-        UpdateAutoCollapse();
-        UpdateUsageReminder(UsageSystemEvents.AwakeMilliseconds);
-    }
-
     private void UsageStartRest_Click(object sender, RoutedEventArgs e)
     {
         _usageReminder.StartRest(Environment.TickCount64);
@@ -1107,7 +1112,15 @@ public partial class MainWindow : Window
         }
 
         // Preserve edits to other preferences in settings.json while the bar is running.
-        var saved = AppearanceSettings.Load(AppearanceSettings.FilePath);
+        var saved = AppearanceSettings.TryReload(AppearanceSettings.FilePath);
+        if (saved is null && File.Exists(AppearanceSettings.FilePath))
+        {
+            UpdateThemeMenu();
+            MessageBox.Show(this, "当前配置文件无法读取或格式有误，请检查后重试。", "Windows Top Bar",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        saved ??= _settings;
         updated = saved with
         {
             Theme = updated.Theme != _settings.Theme ? updated.Theme : saved.Theme,
@@ -1128,15 +1141,32 @@ public partial class MainWindow : Window
             return;
         }
 
+        _settingsWatcher?.InvalidatePendingRead();
+        ApplySettings(updated);
+    }
+
+    private void ApplySettings(AppearanceSettings updated)
+    {
+        if (_closing || updated == _settings) return;
         var appearanceChanged = updated.Theme != _settings.Theme ||
             updated.TranslucentBackground != _settings.TranslucentBackground;
+        var collapseChanged = updated.AutoCollapseEnabled != _settings.AutoCollapseEnabled ||
+            updated.AutoCollapseDelaySeconds != _settings.AutoCollapseDelaySeconds;
+        var fullscreenChanged = updated.AutoHideOnFullscreen != _settings.AutoHideOnFullscreen;
+        var folderChanged = updated.ShortcutFolder != _settings.ShortcutFolder;
         _settings = updated;
         var now = UsageSystemEvents.AwakeMilliseconds;
         _usageReminder.SetEnabled(_settings.UsageReminderEnabled, now);
         UpdateUsageReminder(now);
+        if (CentralHubTip.IsOpen) UpdateHubTip();
         UpdateThemeMenu();
-        RefreshFullscreen();
-        UpdateAutoCollapse();
+        if (fullscreenChanged) RefreshFullscreen();
+        if (collapseChanged) UpdateAutoCollapse();
+        if (folderChanged)
+        {
+            _shortcutFolderChanged = true;
+            if (_expanded) _shortcutRead = RefreshShortcutsAsync();
+        }
         if (appearanceChanged)
         {
             RefreshAppearance();

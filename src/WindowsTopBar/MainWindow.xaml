@@ -102,7 +102,7 @@
         </Style>
     </Window.Resources>
     <Window.ContextMenu>
-        <ContextMenu x:Name="CentralHubMenu" Placement="Bottom" Opened="CentralHubMenu_Opened" Closed="HubMenu_Changed">
+        <ContextMenu x:Name="CentralHubMenu" Placement="Bottom" Opened="AppMenu_Opened" Closed="AppMenu_Closed">
             <MenuItem x:Name="UsageStatusItem" IsEnabled="False" />
             <MenuItem x:Name="UsageStartRestItem" Header="开始休息" Visibility="Collapsed" Click="UsageStartRest_Click" />
         </ContextMenu>
@@ -117,13 +117,14 @@
                         AutomationProperties.Name="WindowsTopBar 功能菜单"
                         AutomationProperties.HelpText="左键查看使用时间，按住拖动，右键设置或退出"
                         Click="CentralHub_Click"
+                        PreviewMouseLeftButtonDown="MenuButton_PreviewMouseLeftButtonDown"
                         ToolTipOpening="CentralHub_ToolTipOpening" ToolTipService.InitialShowDelay="500"
                         ToolTipService.BetweenShowDelay="0">
                     <Button.ToolTip>
                         <ToolTip x:Name="CentralHubTip" Placement="Bottom" />
                     </Button.ToolTip>
                     <Button.ContextMenu>
-                        <ContextMenu Opened="HubMenu_Changed" Closed="HubMenu_Changed">
+                        <ContextMenu Opened="AppMenu_Opened" Closed="AppMenu_Closed">
                             <MenuItem Header="主题">
                                 <MenuItem x:Name="DarkThemeItem" Header="深色" IsCheckable="True" Click="Theme_Click" />
                                 <MenuItem x:Name="LightThemeItem" Header="浅色" IsCheckable="True" Click="Theme_Click" />
@@ -185,7 +186,7 @@
                     </Button>
                     <Button x:Name="ShortcutsButton" Style="{StaticResource StatusButton}" HorizontalAlignment="Left"
                             Width="80" Click="Shortcuts_Click"
-                            PreviewMouseLeftButtonDown="Shortcuts_PreviewMouseLeftButtonDown"
+                            PreviewMouseLeftButtonDown="MenuButton_PreviewMouseLeftButtonDown"
                             Content="快速启动 ▾" AutomationProperties.Name="快速启动">
                         <Button.ContextMenu>
                             <ContextMenu Opened="AppMenu_Opened" Closed="AppMenu_Closed">
