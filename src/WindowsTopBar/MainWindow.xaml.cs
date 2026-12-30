@@ -98,6 +98,7 @@ public partial class MainWindow : Window
         _statusTimer.Tick += RefreshStatus;
         Loaded += (_, _) =>
         {
+            RefreshBattery();
             ConfigureTopClock();
             UpdateShadow();
             _statusTimer.Start();
@@ -136,6 +137,7 @@ public partial class MainWindow : Window
         }
 
         _closing = true;
+        _clockPreview?.Close();
         _settingsWatcher?.Dispose();
         IsMouseCaptureWithinChanged -= Window_MouseCaptureChanged;
         _autoCollapseTimer.Stop();
@@ -322,7 +324,7 @@ public partial class MainWindow : Window
         var battery = SystemStatus.ReadBattery();
         var warning = battery.Warning(_settings.LowBatteryReminderEnabled,
             _settings.LowBatteryThreshold, _settings.CriticalBatteryThreshold);
-        _floatingWindow?.SetClockBattery(battery.Percentage, warning);
+        if (!_previewingClock) _floatingWindow?.SetClockBattery(battery.Percentage, warning);
         if (_batteryWarning != warning)
         {
             _batteryWarning = warning;
@@ -1131,6 +1133,8 @@ public partial class MainWindow : Window
 
     private void ConfigureTopClock()
     {
+        if (!_settings.TopClockEnabled) _clockPreview?.Close();
+        _floatingWindow?.SetClockAnimation(_settings.TopClockAnimationSpeed, _settings.TopClockAnimationBounce);
         DatePanel.Visibility = _settings.TopClockEnabled ? Visibility.Visible : Visibility.Collapsed;
         ClockText.Visibility = _settings.TopClockEnabled ? Visibility.Collapsed : Visibility.Visible;
         _floatingWindow?.ConfigureClock(_settings.TopClockEnabled ? (DataTemplate)FindResource("TopClockTemplate") : null,
@@ -1197,6 +1201,8 @@ public partial class MainWindow : Window
                 ? updated.CollapsedMessengerFlashEnabled : saved.CollapsedMessengerFlashEnabled,
             AutoHideOnFullscreen = updated.AutoHideOnFullscreen != _settings.AutoHideOnFullscreen
                 ? updated.AutoHideOnFullscreen : saved.AutoHideOnFullscreen,
+            TopClockAnimationSpeed = updated.TopClockAnimationSpeed != _settings.TopClockAnimationSpeed
+                ? updated.TopClockAnimationSpeed : saved.TopClockAnimationSpeed,
             TopClockEnabled = updated.TopClockEnabled != _settings.TopClockEnabled
                 ? updated.TopClockEnabled : saved.TopClockEnabled,
             TopClockHideNearPointer = updated.TopClockHideNearPointer != _settings.TopClockHideNearPointer
@@ -1232,6 +1238,7 @@ public partial class MainWindow : Window
         var folderChanged = updated.ShortcutFolder != _settings.ShortcutFolder;
         var messengerFlashChanged = updated.CollapsedMessengerFlashEnabled != _settings.CollapsedMessengerFlashEnabled;
         _settings = updated;
+        _floatingWindow?.SetClockAnimation(updated.TopClockAnimationSpeed, updated.TopClockAnimationBounce);
         var now = UsageSystemEvents.AwakeMilliseconds;
         _usageReminder.SetEnabled(_settings.UsageReminderEnabled, now);
         UpdateUsageReminder(now);
@@ -1263,6 +1270,11 @@ public partial class MainWindow : Window
         LowBatteryReminderItem.IsChecked = _settings.LowBatteryReminderEnabled;
         CollapsedMessengerFlashItem.IsChecked = _settings.CollapsedMessengerFlashEnabled;
         AutoHideOnFullscreenItem.IsChecked = _settings.AutoHideOnFullscreen;
+        _clockPreview?.UpdateSpeed(_settings.TopClockAnimationSpeed);
+        ClockPreviewItem.IsEnabled = _settings.TopClockEnabled;
+        ClockSpeedMenu.Header = $"动画速度（{SpeedLabel(_settings.TopClockAnimationSpeed)}）";
+        foreach (MenuItem item in ClockSpeedMenu.Items)
+            item.IsChecked = ReadClockSpeed(item) == _settings.TopClockAnimationSpeed;
         TopClockEnabledItem.IsChecked = _settings.TopClockEnabled;
         TopClockHideNearPointerItem.IsChecked = _settings.TopClockHideNearPointer;
         TopClockHideOnFullscreenItem.IsChecked = _settings.TopClockHideOnFullscreen;

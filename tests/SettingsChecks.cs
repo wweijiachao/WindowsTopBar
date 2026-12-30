@@ -55,6 +55,10 @@ try
     File.WriteAllText(path, """{"Theme":"Dark","ShortcutFolder":"Apps","QqOpenShortcut":"Ctrl+Shift+Q","UsageReminderEnabled":false,"UsageReminderFirstMinutes":40}""");
     prepare.Invoke(null, [path]);
     var migrated = ReadSettings();
+    Require((double?)migrated["TopClockAnimationSpeed"] == 1 && (double?)migrated["TopClockAnimationBounce"] == 0.25,
+        "Missing clock motion defaults.");
+    migrated["TopClockAnimationSpeed"] = 0.75;
+    migrated["TopClockAnimationBounce"] = 0.35;
     Require((bool?)migrated["CollapsedMessengerFlashEnabled"] is true, "Migration omitted collapsed message flash.");
     migrated["CollapsedMessengerFlashEnabled"] = false;
     foreach (var key in clockOptions)
@@ -90,6 +94,16 @@ try
     Require(Value(updated, "WeChatOpenShortcut") as string == "Alt+F8", "Did not reload the edited WeChat shortcut.");
     Require(settings.GetMethod("TrySave")!.Invoke(updated, [path]) is true, "Settings save failed.");
     var saved = ReadSettings();
+    Require((double?)saved["TopClockAnimationSpeed"] == 0.75 && (double?)saved["TopClockAnimationBounce"] == 0.35,
+        "Clock motion preferences lost.");
+    foreach (var json in new[] { """{"TopClockAnimationSpeed":0.1}""", """{"TopClockAnimationSpeed":4}""",
+        """{"TopClockAnimationBounce":0.5}""", """{"TopClockAnimationBounce":"bad"}""" })
+    {
+        File.WriteAllText(path, json);
+        Require(reload.Invoke(null, [path]) is null, "Accepted invalid clock animation settings.");
+    }
+    File.WriteAllText(path, """{"TopClockAnimationSpeed":0,"TopClockAnimationBounce":0}""");
+    Require(reload.Invoke(null, [path]) is not null, "Disabling clock animations failed.");
     Require(Value(updated, "CollapsedMessengerFlashEnabled") is false &&
         (bool?)saved["CollapsedMessengerFlashEnabled"] is false, "Lost disabled collapsed message flash preference.");
     foreach (var key in clockOptions)

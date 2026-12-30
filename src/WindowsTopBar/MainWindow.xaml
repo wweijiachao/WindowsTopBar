@@ -29,32 +29,35 @@
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <DataTemplate x:Key="TopClockTemplate">
-            <Grid IsHitTestVisible="False">
-                <Path x:Name="NotchShape" Fill="#202020" Stretch="Fill"
-                      Data="M0,0 H88 Q80,0 80,8 V13 Q80,24 69,24 H19 Q8,24 8,13 V8 Q8,0 0,0 Z" />
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Time}" FontFamily="Consolas" FontSize="14" FontWeight="Bold"
-                               Typography.NumeralAlignment="Tabular" Foreground="#D4D4D4" VerticalAlignment="Center" />
-                    <StackPanel x:Name="NotchBattery" Orientation="Horizontal" Margin="10,0,0,0"
-                                Visibility="Collapsed" TextElement.Foreground="{Binding BatteryBrush}"
-                                TextElement.FontSize="12" TextElement.FontWeight="SemiBold">
-                        <Canvas Width="23" Height="15" VerticalAlignment="Center">
-                            <Rectangle Width="19" Height="11" Canvas.Left="1" Canvas.Top="2"
-                                       RadiusX="2.5" RadiusY="2.5" StrokeThickness="1.4" Stroke="{Binding BatteryBrush}" />
-                            <Rectangle Width="1.7" Height="4.5" Canvas.Left="20.5" Canvas.Top="5.25"
-                                       RadiusX="0.75" RadiusY="0.75" Fill="{Binding BatteryBrush}" />
-                            <Rectangle Width="{Binding BatteryFillWidth}" Height="6.5" Canvas.Left="3.25" Canvas.Top="4.25"
-                                       RadiusX="1" RadiusY="1" Fill="{Binding BatteryBrush}" />
-                        </Canvas>
-                        <TextBlock Text="{Binding BatteryText}" Margin="4,0,0,0" VerticalAlignment="Center" />
-                    </StackPanel>
+            <Grid IsHitTestVisible="False" Width="{Binding Width}" Height="24" HorizontalAlignment="Center">
+                <Path x:Name="NotchShape" Fill="#202020" Data="{Binding Shape}" />
+                <TextBlock x:Name="NotchTime" Text="{Binding Time}" FontFamily="Consolas" FontSize="14" FontWeight="Bold"
+                           Typography.NumeralAlignment="Tabular" Foreground="#D4D4D4"
+                           HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock.RenderTransform>
+                        <TranslateTransform X="{Binding TimeOffset}" />
+                    </TextBlock.RenderTransform>
+                </TextBlock>
+                <StackPanel x:Name="NotchBattery" Orientation="Horizontal" HorizontalAlignment="Center"
+                            VerticalAlignment="Center" Opacity="{Binding BatteryOpacity}" Visibility="Collapsed"
+                            TextElement.Foreground="{Binding BatteryBrush}" TextElement.FontSize="12" TextElement.FontWeight="SemiBold">
+                    <StackPanel.RenderTransform>
+                        <TranslateTransform X="{Binding BatteryOffset}" />
+                    </StackPanel.RenderTransform>
+                    <Canvas Width="23" Height="15" VerticalAlignment="Center">
+                        <Rectangle Width="19" Height="11" Canvas.Left="1" Canvas.Top="2"
+                                   RadiusX="2.5" RadiusY="2.5" StrokeThickness="1.4" Stroke="{Binding BatteryBrush}" />
+                        <Rectangle Width="1.7" Height="4.5" Canvas.Left="20.5" Canvas.Top="5.25"
+                                   RadiusX="0.75" RadiusY="0.75" Fill="{Binding BatteryBrush}" />
+                        <Rectangle Width="{Binding BatteryFillWidth}" Height="6.5" Canvas.Left="3.25" Canvas.Top="4.25"
+                                   RadiusX="1" RadiusY="1" Fill="{Binding BatteryBrush}" />
+                    </Canvas>
+                    <TextBlock Text="{Binding BatteryText}" Margin="4,0,0,0" VerticalAlignment="Center" />
                 </StackPanel>
             </Grid>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding HasBatteryWarning}" Value="True">
                     <Setter TargetName="NotchBattery" Property="Visibility" Value="Visible" />
-                    <Setter TargetName="NotchShape" Property="Data"
-                            Value="M0,0 H144 Q136,0 136,8 V13 Q136,24 125,24 H19 Q8,24 8,13 V8 Q8,0 0,0 Z" />
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
@@ -208,6 +211,14 @@
                                 <MenuItem x:Name="TopClockEnabledItem" Header="显示顶部时钟" IsCheckable="True" Click="TopClock_Click" />
                                 <MenuItem x:Name="TopClockHideNearPointerItem" Header="鼠标靠近时隐藏" IsCheckable="True" Click="TopClock_Click" />
                                 <MenuItem x:Name="TopClockHideOnFullscreenItem" Header="全屏时隐藏" IsCheckable="True" Click="TopClock_Click" />
+                                <Separator />
+                                <MenuItem x:Name="ClockSpeedMenu" Header="动画速度">
+                                    <MenuItem Header="关闭" Tag="0" IsCheckable="True" Click="ClockSpeed_Click" />
+                                    <MenuItem Header="缓慢  0.75×" Tag="0.75" IsCheckable="True" Click="ClockSpeed_Click" />
+                                    <MenuItem Header="标准  1×" Tag="1" IsCheckable="True" Click="ClockSpeed_Click" />
+                                    <MenuItem Header="快速  1.5×" Tag="1.5" IsCheckable="True" Click="ClockSpeed_Click" />
+                                </MenuItem>
+                                <MenuItem x:Name="ClockPreviewItem" Header="预览刘海动画" Click="ClockPreview_Click" />
                             </MenuItem>
                             <MenuItem x:Name="AutoCollapseItem" Header="自动收起" IsCheckable="True"
                                       Click="AutoCollapse_Click" />

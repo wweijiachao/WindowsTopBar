@@ -26,6 +26,10 @@ internal sealed record AppearanceSettings
     public bool TranslucentBackground { get; init; } = true;
     public bool UsageReminderEnabled { get; init; } = true;
     public bool AutoHideOnFullscreen { get; init; } = true;
+    [JsonConverter(typeof(AnimationNumberConverter))]
+    public double TopClockAnimationSpeed { get; init; } = 1;
+    [JsonConverter(typeof(AnimationNumberConverter))]
+    public double TopClockAnimationBounce { get; init; } = 0.25;
     public bool TopClockEnabled { get; init; } = true;
     public bool TopClockHideNearPointer { get; init; } = true;
     public bool TopClockHideOnFullscreen { get; init; } = true;
@@ -80,6 +84,17 @@ internal sealed record AppearanceSettings
                 return null;
             }
 
+            if (!double.IsFinite(settings.TopClockAnimationSpeed) ||
+                (settings.TopClockAnimationSpeed != 0 && settings.TopClockAnimationSpeed is < 0.25 or > 3))
+            {
+                if (strict) return null;
+                settings = settings with { TopClockAnimationSpeed = 1 };
+            }
+            if (!double.IsFinite(settings.TopClockAnimationBounce) || settings.TopClockAnimationBounce is < 0 or > 0.4)
+            {
+                if (strict) return null;
+                settings = settings with { TopClockAnimationBounce = 0.25 };
+            }
             if (settings.LowBatteryThreshold is < 1 or > 100 || settings.CriticalBatteryThreshold < 1 ||
                 settings.CriticalBatteryThreshold >= settings.LowBatteryThreshold)
             {
@@ -134,6 +149,8 @@ internal sealed record AppearanceSettings
                 addedDefaults |= settings.TryAdd(nameof(WeChatOpenShortcut), DefaultWeChatOpenShortcut);
                 addedDefaults |= settings.TryAdd(nameof(UsageReminderEnabled), true);
                 addedDefaults |= settings.TryAdd(nameof(AutoHideOnFullscreen), true);
+                addedDefaults |= settings.TryAdd(nameof(TopClockAnimationSpeed), 1);
+                addedDefaults |= settings.TryAdd(nameof(TopClockAnimationBounce), 0.25);
                 addedDefaults |= settings.TryAdd(nameof(TopClockEnabled), true);
                 addedDefaults |= settings.TryAdd(nameof(TopClockHideNearPointer), true);
                 addedDefaults |= settings.TryAdd(nameof(TopClockHideOnFullscreen), true);
@@ -199,6 +216,19 @@ internal sealed record AppearanceSettings
 
             return false;
         }
+    }
+
+    private sealed class AnimationNumberConverter : JsonConverter<double>
+    {
+        public override double Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.Number && reader.TryGetDouble(out var value)) return value;
+            reader.Skip();
+            return double.NaN;
+        }
+
+        public override void Write(Utf8JsonWriter writer, double value, JsonSerializerOptions options) =>
+            writer.WriteNumberValue(value);
     }
 
     private sealed class IntervalConverter : JsonConverter<int>

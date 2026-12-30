@@ -1,0 +1,24 @@
+<Window x:Class="WindowsTopBar.ClockPreviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="预览刘海动画" WindowStartupLocation="CenterScreen" ShowInTaskbar="False"
+        ResizeMode="NoResize" SizeToContent="WidthAndHeight" Topmost="True"
+        Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
+        Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}">
+    <StackPanel Margin="20,16,20,18">
+        <DockPanel Margin="0,0,0,14">
+            <TextBlock x:Name="Speed" DockPanel.Dock="Right" Margin="24,0,0,0" VerticalAlignment="Center" />
+            <TextBlock x:Name="State" Text="真实电量" FontWeight="SemiBold" FontSize="15" />
+        </DockPanel>
+        <UniformGrid Rows="1" Width="324">
+            <Button Content="展开 17%" Height="34" Margin="0,0,4,0" Click="Expand_Click" />
+            <Button Content="收起" Margin="4,0" Click="Collapse_Click" />
+            <Button Content="完整播放" Margin="4,0,0,0" Click="Play_Click" IsDefault="True" />
+        </UniformGrid>
+        <TextBlock Margin="0,14,0,12" Text="在屏幕顶部预览，关闭面板后恢复真实电量。" />
+        <DockPanel LastChildFill="False">
+            <Button Content="关闭" DockPanel.Dock="Right" Width="72" Height="30" Click="Close_Click" />
+            <Button Content="恢复真实电量" Width="112" Height="30" Click="Restore_Click" />
+        </DockPanel>
+    </StackPanel>
+</Window>

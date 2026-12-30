@@ -88,6 +88,8 @@ Check(ClockX(482, 30, 36) == 456, "Clock above default hub");
 Check(ClockX(482, 0, 36) == 388, "Clock avoids saved hub");
 Check(ClockX(100, 0, 400) == 506, "Clock avoids expanded panel");
 Check(ClockX(-500, 0, 490) == 456, "Secondary monitor cannot displace clock");
+Check(ClockX(482, 30, 36, 160) == 420, "Animation surface stays centered");
+Check(ClockX(430, 0, 25, 160) == 461, "Animation surface avoids panel throughout motion");
 Check(ClockX(482, 30, 36, 144) == 428, "Battery clock stays centered above default hub");
 Check(ClockX(430, 0, 25, 144) == 461, "Battery clock avoids an overlap outside its normal width");
 var restore = floating.GetMethod("ClockRestoreTime", BindingFlags.NonPublic | BindingFlags.Static)!;
