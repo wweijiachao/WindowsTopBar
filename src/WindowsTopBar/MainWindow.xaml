@@ -41,13 +41,21 @@
                             <Canvas Width="23" Height="15" VerticalAlignment="Center">
                                 <Rectangle Width="19" Height="11" Canvas.Left="1" Canvas.Top="2"
                                            RadiusX="2.5" RadiusY="2.5" StrokeThickness="1.4" Stroke="{Binding BatteryBrush}" />
-                                <Rectangle Width="1.7" Height="4.5" Canvas.Left="20.5" Canvas.Top="5.25"
+                                <Rectangle x:Name="NotchTerminal" Width="1.7" Height="4.5" Canvas.Left="20.5" Canvas.Top="5.25"
                                            RadiusX="0.75" RadiusY="0.75" Fill="{Binding BatteryBrush}" />
+                                <Path x:Name="NotchBolt" Visibility="Collapsed" Fill="{Binding BatteryBrush}"
+                                      Data="M 24.5,2 L 20,8 H 23 L 21.5,13 L 26,6.5 H 23 Z" />
                                 <Rectangle Width="{Binding BatteryFillWidth}" Height="6.5" Canvas.Left="3.25" Canvas.Top="4.25"
                                            RadiusX="1" RadiusY="1" Fill="{Binding BatteryBrush}" />
                             </Canvas>
                             <TextBlock Text="{Binding BatteryText}" Margin="4,0,0,0" VerticalAlignment="Center" />
                         </StackPanel>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Charging}" Value="True">
+                                <Setter TargetName="NotchTerminal" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="NotchBolt" Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
                     </DataTemplate>
                 </Grid.Resources>
                 <Path x:Name="NotchShape" Fill="#202020" />
@@ -145,7 +153,9 @@
         <Border x:Name="Surface" Background="#F1EFEB" CornerRadius="{StaticResource FloatingRadius}" />
         <DockPanel x:Name="Strip" Background="Transparent" SizeChanged="Strip_SizeChanged">
             <StackPanel x:Name="HubGroup" Orientation="Horizontal">
-                <Border x:Name="BatteryArea" Width="{x:Static local:FloatingLayout.BatteryWidth}"
+                <Button x:Name="BatteryArea" Width="{x:Static local:FloatingLayout.BatteryWidth}"
+                        Focusable="False" Template="{StaticResource FloatingButtonTemplate}" Click="BatteryArea_Click"
+                        Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"
                         Visibility="Collapsed" Background="Transparent" Style="{StaticResource StatusTooltipTiming}"
                         ContextMenuService.IsEnabled="True" ContextMenu="{Binding ContextMenu, ElementName=CentralHubButton}"
                         AutomationProperties.HelpText="按住拖动，右键设置或退出">
@@ -172,7 +182,7 @@
                         <Path x:Name="BatteryBolt" Visibility="Collapsed" Fill="{Binding BorderBrush, ElementName=BatteryArea}"
                               Data="M 35.5,2 L 30,9 H 33.5 L 32,14 L 38,7 H 34.5 Z" />
                     </Canvas>
-                </Border>
+                </Button>
                 <Button x:Name="CentralHubButton" Width="{x:Static local:FloatingLayout.HubSize}" Height="{x:Static local:FloatingLayout.HubSize}" Focusable="False" ContextMenuService.IsEnabled="True"
                         Template="{StaticResource FloatingButtonTemplate}"
                         Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"

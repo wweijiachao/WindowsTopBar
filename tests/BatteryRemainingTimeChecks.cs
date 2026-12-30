@@ -57,6 +57,32 @@ Warning(30, "Low", low: 30);
 Warning(15, "Critical", low: 30, critical: 15);
 Console.WriteLine("Battery warning and progress checks passed (15 cases).");
 
+var pinType = assembly.GetType("WindowsTopBar.BatteryPin", true)!;
+var pin = Activator.CreateInstance(pinType)!;
+void Pin(bool? onBattery, int? percent, bool expected, bool toggle = false, bool charging = false, bool present = true)
+{
+    var battery = Activator.CreateInstance(batteryType, percent, charging, present, onBattery, null)!;
+    pinType.GetMethod("Update")!.Invoke(pin, [battery, toggle]);
+    if ((bool)pinType.GetProperty("Active")!.GetValue(pin)! != expected)
+        throw new Exception($"Unexpected pin state at {percent}%, battery power={onBattery}, toggle={toggle}.");
+}
+Pin(false, 63, true, toggle: true, charging: true);
+Pin(false, 90, true);
+Pin(false, 100, true);
+Pin(null, null, true);
+Pin(true, 90, false);
+Pin(true, 70, true, toggle: true);
+Pin(null, null, true);
+Pin(true, 68, true);
+Pin(false, 68, true, charging: true);
+Pin(true, 70, false);
+Pin(true, 10, true, toggle: true);
+Pin(true, 10, false, toggle: true);
+Pin(true, null, false, toggle: true);
+Pin(false, 75, true, toggle: true);
+Pin(false, null, false, present: false);
+Console.WriteLine("Temporary battery pin and external power transition checks passed.");
+
 void Check(string name, byte ac, byte flags, uint seconds, string? expected)
 {
     var actual = (string?)format.Invoke(null, [ac, flags, seconds]);

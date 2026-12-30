@@ -55,9 +55,9 @@ internal static class CentralHubChecks
             "Right-click settings and the usage menu must be separate.");
 
         toggle.Visibility = Visibility.Visible;
-        var compactBattery = Find<Border>("BatteryArea");
+        var compactBattery = Find<Button>("BatteryArea");
         Check(ContextMenuService.GetIsEnabled(compactBattery) && compactBattery.ContextMenu == hub.ContextMenu,
-            "The passive battery area should share the hub settings menu.");
+            "The battery button should share the hub settings menu.");
         compactBattery.Visibility = Visibility.Visible;
         var digits = Find<TextBlock>("BatteryText");
         digits.Text = "100";

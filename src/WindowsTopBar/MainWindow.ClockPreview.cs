@@ -53,10 +53,10 @@ public partial class MainWindow
         if (_previewingClock)
         {
             var showBattery = state is NotchPreview.Right or NotchPreview.Both;
-            _floatingWindow.SetClockBattery(showBattery ? 17 : null, showBattery ? BatteryWarning.Low : BatteryWarning.None);
+            _floatingWindow.SetNotchContent("battery", showBattery ? new NotchBatteryStatus(17, BatteryWarning.Low) : null);
         }
         else
-            _floatingWindow.SetClockBattery(_battery?.Percentage, _batteryWarning);
+            UpdateNotchBattery();
         ApplyLayout();
     }
 }

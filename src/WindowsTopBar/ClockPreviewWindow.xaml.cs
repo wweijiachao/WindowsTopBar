@@ -42,7 +42,8 @@ public partial class ClockPreviewWindow : Window
     private void Right_Click(object sender, RoutedEventArgs e) => SelectState(NotchPreview.Right);
     private void Both_Click(object sender, RoutedEventArgs e) => SelectState(NotchPreview.Both);
     private void Collapse_Click(object sender, RoutedEventArgs e) => SelectState(NotchPreview.Empty);
-    private void Restore_Click(object sender, RoutedEventArgs e) => SelectState(NotchPreview.Real);
+    internal void Restore() => SelectState(NotchPreview.Real);
+    private void Restore_Click(object sender, RoutedEventArgs e) => Restore();
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
     private async void Play_Click(object sender, RoutedEventArgs e) => await PlayAsync(false);
     private async void Sequence_Click(object sender, RoutedEventArgs e) => await PlayAsync(true);

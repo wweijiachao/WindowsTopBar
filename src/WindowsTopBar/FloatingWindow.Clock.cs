@@ -96,10 +96,6 @@ internal sealed partial class FloatingWindow
         _notchView?.Update(_notch, text);
     }
 
-    public void SetClockBattery(int? percentage, BatteryWarning warning) =>
-        SetNotchContent("battery", percentage is int value && warning != BatteryWarning.None
-            ? new NotchBatteryStatus(value, warning) : null);
-
     public void SetNotchContent(string id, object? content)
     {
         if (!_notch.Set(id, content, ClockSeconds(), _reveal.Shown ? _speed : 0, _bounce)) return;

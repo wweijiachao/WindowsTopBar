@@ -48,6 +48,7 @@ public partial class MainWindow : Window
     private UsageSystemEvents? _usageSystemEvents;
     private UsagePhase _usagePhase;
     private BatteryStatus? _battery;
+    private readonly BatteryPin _batteryPin = new();
     private BatteryWarning _batteryWarning;
     private Brush _lowBatteryBrush = Brushes.DarkOrange;
     private Brush _criticalBatteryBrush = Brushes.Red;
@@ -317,34 +318,55 @@ public partial class MainWindow : Window
         BatteryArea.BorderBrush = _battery?.Charging == true ? _chargingBrush : BatteryText.Foreground;
     }
 
-    private void RefreshBattery()
+    private void BatteryArea_Click(object sender, RoutedEventArgs e)
     {
-        if (!_expanded && !_settings.LowBatteryReminderEnabled && _batteryWarning == BatteryWarning.None &&
+        if (!_expanded || !_settings.TopClockEnabled) return;
+        RefreshBattery(togglePin: true);
+        if (_previewingClock) _clockPreview?.Restore();
+    }
+
+    private void UpdateNotchBattery()
+    {
+        if (_previewingClock) return;
+        var show = _batteryPin.Active || _batteryWarning != BatteryWarning.None;
+        _floatingWindow?.SetNotchContent("battery", show && _battery is { Percentage: int value } battery
+            ? new NotchBatteryStatus(value, _batteryWarning) { Charging = battery.Charging } : null);
+    }
+
+    private void RefreshBattery(bool togglePin = false)
+    {
+        if (!_expanded && !_batteryPin.Active && !_settings.LowBatteryReminderEnabled && _batteryWarning == BatteryWarning.None &&
             !IsMouseOver) return;
         var battery = SystemStatus.ReadBattery();
         var warning = battery.Warning(_settings.LowBatteryReminderEnabled,
             _settings.LowBatteryThreshold, _settings.CriticalBatteryThreshold);
-        if (!_previewingClock) _floatingWindow?.SetClockBattery(battery.Percentage, warning);
-        if (_batteryWarning != warning)
-        {
-            _batteryWarning = warning;
-            UpdateBatteryColor();
-            QueueLayout();
-        }
-        if (_battery == battery) return;
-        if (_battery?.HasBattery != battery.HasBattery) QueueLayout();
+        if (!togglePin && _battery == battery && _batteryWarning == warning) return;
+        _batteryPin.Update(battery, togglePin);
+        if (_battery?.HasBattery != battery.HasBattery || _batteryWarning != warning) QueueLayout();
         _battery = battery;
+        _batteryWarning = warning;
+        UpdateNotchBattery();
         UpdateBatteryColor();
         BatteryText.Text = battery.Percentage?.ToString(CultureInfo.InvariantCulture) ?? "—";
         BatteryActiveEnd.Offset = BatteryInactiveStart.Offset = battery.Progress;
         BatteryTerminal.Opacity = battery.Percentage == 100 ? 1 : 0.25;
         BatteryTerminal.Visibility = battery.Charging ? Visibility.Collapsed : Visibility.Visible;
         BatteryBolt.Visibility = battery.Charging ? Visibility.Visible : Visibility.Collapsed;
+        UpdateBatteryTip();
+    }
+
+    private void UpdateBatteryTip()
+    {
+        if (_battery is not { } battery) return;
         var percent = battery.Percentage.HasValue ? $"{BatteryText.Text}%" : "电量未知";
         var tip = $"电池 {percent}{(battery.Charging ? " · 充电中" : "")}";
         if (battery.RemainingTime is { } remaining) tip += $" · 预计剩余 {remaining}";
-        BatteryArea.ToolTip = tip;
+        var action = !_settings.TopClockEnabled ? "开启顶部时钟后可临时固定电量"
+            : _batteryPin.Active ? "左键取消固定电量"
+            : battery.Percentage.HasValue ? "左键将电量临时固定到顶部刘海" : "";
+        BatteryArea.ToolTip = action.Length == 0 ? tip : $"{tip}\n{action}";
         AutomationProperties.SetName(BatteryArea, tip);
+        AutomationProperties.SetHelpText(BatteryArea, $"{action}  按住拖动，右键设置或退出");
     }
 
     private async void RefreshStatus(object? sender, EventArgs e)
@@ -1134,6 +1156,7 @@ public partial class MainWindow : Window
     private void ConfigureTopClock()
     {
         if (!_settings.TopClockEnabled) _clockPreview?.Close();
+        UpdateBatteryTip();
         _floatingWindow?.SetClockAnimation(_settings.TopClockAnimationSpeed, _settings.TopClockAnimationBounce);
         DatePanel.Visibility = _settings.TopClockEnabled ? Visibility.Visible : Visibility.Collapsed;
         ClockText.Visibility = _settings.TopClockEnabled ? Visibility.Collapsed : Visibility.Visible;

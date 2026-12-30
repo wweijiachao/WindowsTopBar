@@ -222,6 +222,18 @@ internal static class ClockTemplateChecks
         Run(10);
         layoutType.GetMethod("Finish")!.Invoke(layout, null);
         Check(144, -29, 5, 0);
+        var plugged = Activator.CreateInstance(Model("NotchBatteryStatus"), 90, Enum.Parse(warningType, "None"))!;
+        var charging = Activator.CreateInstance(Model("NotchBatteryStatus"), 89, Enum.Parse(warningType, "None"))!;
+        charging.GetType().GetProperty("Charging")!.SetValue(charging, true);
+        Set("battery", charging);
+        Check(144, -29, 89, 0);
+        var batterySlot = slots.Single(slot => slot.Content == charging);
+        var bolt = (FrameworkElement)batterySlot.ContentTemplate.FindName("NotchBolt", batterySlot);
+        if (bolt.Visibility != Visibility.Visible) throw new Exception("Missing charging bolt.");
+        Set("battery", plugged);
+        Check(144, -29, 90, 0);
+        if (bolt.Visibility != Visibility.Collapsed || (bool)layoutType.GetProperty("Animating")!.GetValue(layout)!)
+            throw new Exception("Stopping charging should clear the bolt and keep the battery visible.");
         Console.WriteLine("Clock template, content, side ordering, reversals and animation checks passed.");
     }
 }

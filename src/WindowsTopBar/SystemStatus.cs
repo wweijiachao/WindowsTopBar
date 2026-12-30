@@ -6,15 +6,36 @@ namespace WindowsTopBar;
 internal enum BatteryWarning { None, Low, Critical }
 
 internal readonly record struct BatteryStatus(int? Percentage, bool Charging, bool HasBattery,
-    bool OnBattery, string? RemainingTime)
+    bool? OnBattery, string? RemainingTime)
 {
     public double Progress => Percentage.GetValueOrDefault() / 100d;
 
     public BatteryWarning Warning(bool enabled, int low, int critical)
     {
-        if (!enabled || !HasBattery || !OnBattery || Charging || Percentage is not int value ||
+        if (!enabled || !HasBattery || OnBattery != true || Charging || Percentage is not int value ||
             value < 0 || value > low) return BatteryWarning.None;
         return value <= critical ? BatteryWarning.Critical : BatteryWarning.Low;
+    }
+}
+
+internal sealed class BatteryPin
+{
+    private bool _sawExternalPower;
+    public bool Active { get; private set; }
+
+    public void Update(BatteryStatus battery, bool toggle)
+    {
+        if (toggle)
+        {
+            Active = !Active && battery.Percentage.HasValue;
+            _sawExternalPower = false;
+        }
+
+        // Charging can stop at the protection limit while AC is still connected.
+        if (!Active) return;
+        if (battery.OnBattery == false) _sawExternalPower = true;
+        if (!battery.HasBattery || (_sawExternalPower && battery.OnBattery == true))
+            Active = false;
     }
 }
 
@@ -22,13 +43,15 @@ internal static class SystemStatus
 {
     public static BatteryStatus ReadBattery()
     {
-        if (!GetSystemPowerStatus(out var status) || status.BatteryFlags == 255)
+        if (!GetSystemPowerStatus(out var status))
         {
-            return new(null, false, true, false, null);
+            return new(null, false, true, null, null);
         }
 
+        bool? onBattery = status.AcLineStatus switch { 0 => true, 1 => false, _ => null };
+        if (status.BatteryFlags == 255) return new(null, false, true, onBattery, null);
         return new(status.Percentage <= 100 ? status.Percentage : null,
-            (status.BatteryFlags & 8) != 0, (status.BatteryFlags & 128) == 0, status.AcLineStatus == 0,
+            (status.BatteryFlags & 8) != 0, (status.BatteryFlags & 128) == 0, onBattery,
             FormatBatteryRemainingTime(status.AcLineStatus, status.BatteryFlags, status.BatteryLifeTime));
     }
 
