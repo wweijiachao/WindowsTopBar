@@ -31,6 +31,7 @@ internal sealed record AppearanceSettings
     public bool TopClockHideOnFullscreen { get; init; } = true;
     public bool AutoCollapseEnabled { get; init; } = true;
     public bool LowBatteryReminderEnabled { get; init; } = true;
+    public bool CollapsedMessengerFlashEnabled { get; init; } = true;
 
     [JsonConverter(typeof(IntervalConverter))]
     public int LowBatteryThreshold { get; init; } = DefaultLowBatteryThreshold;
@@ -138,6 +139,7 @@ internal sealed record AppearanceSettings
                 addedDefaults |= settings.TryAdd(nameof(TopClockHideOnFullscreen), true);
                 addedDefaults |= settings.TryAdd(nameof(AutoCollapseEnabled), true);
                 addedDefaults |= settings.TryAdd(nameof(LowBatteryReminderEnabled), true);
+                addedDefaults |= settings.TryAdd(nameof(CollapsedMessengerFlashEnabled), true);
                 addedDefaults |= settings.TryAdd(nameof(LowBatteryThreshold), DefaultLowBatteryThreshold);
                 addedDefaults |= settings.TryAdd(nameof(CriticalBatteryThreshold), DefaultCriticalBatteryThreshold);
                 addedDefaults |= settings.TryAdd(nameof(AutoCollapseDelaySeconds), DefaultAutoCollapseDelaySeconds);

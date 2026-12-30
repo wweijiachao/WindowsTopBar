@@ -511,11 +511,12 @@ public partial class MainWindow : Window
 
     private void RefreshMessengerPresentation()
     {
-        UpdateFlash(Messenger.QQ, QQGlyph);
-        UpdateFlash(Messenger.WeChat, WeChatGlyph);
+        UpdateFlash(QQGlyph, _expanded && _reminders.Version(Messenger.QQ) != 0);
+        UpdateFlash(WeChatGlyph, _expanded && _reminders.Version(Messenger.WeChat) != 0);
 
-        var name = HubMessenger switch { Messenger.QQ => "QQ", Messenger.WeChat => "微信", _ => null };
-        HubMessengerGlyph.Data = HubMessenger switch
+        var hubMessenger = HubMessenger;
+        var name = hubMessenger switch { Messenger.QQ => "QQ", Messenger.WeChat => "微信", _ => null };
+        HubMessengerGlyph.Data = hubMessenger switch
         {
             Messenger.QQ => QQGlyph.Data,
             Messenger.WeChat => WeChatGlyph.Data,
@@ -523,15 +524,15 @@ public partial class MainWindow : Window
         };
         UsageGlyph.Visibility = name is null ? Visibility.Visible : Visibility.Collapsed;
         HubMessengerGlyph.Visibility = name is null ? Visibility.Collapsed : Visibility.Visible;
+        UpdateFlash(HubMessengerGlyph, hubMessenger is not null && _settings.CollapsedMessengerFlashEnabled);
         AutomationProperties.SetName(CentralHubButton, name is null ? "WindowsTopBar 功能菜单" : $"打开{name}");
         AutomationProperties.SetHelpText(CentralHubButton,
             (name is null ? "左键查看使用时间" : $"左键打开{name}") + "，按住拖动，右键设置或退出");
         if (CentralHubTip.IsOpen) UpdateHubTip();
     }
 
-    private void UpdateFlash(Messenger messenger, UIElement glyph)
+    private static void UpdateFlash(UIElement glyph, bool animate)
     {
-        var animate = _expanded && _reminders.Version(messenger) != 0;
         if (animate == glyph.HasAnimatedProperties) return;
         if (!animate)
         {
@@ -1121,6 +1122,9 @@ public partial class MainWindow : Window
     private void UsageReminderEnabled_Click(object sender, RoutedEventArgs e) =>
         SaveAppearance(_settings with { UsageReminderEnabled = UsageReminderEnabledItem.IsChecked });
 
+    private void CollapsedMessengerFlash_Click(object sender, RoutedEventArgs e) =>
+        SaveAppearance(_settings with { CollapsedMessengerFlashEnabled = CollapsedMessengerFlashItem.IsChecked });
+
     private void LowBatteryReminder_Click(object sender, RoutedEventArgs e) =>
         SaveAppearance(_settings with { LowBatteryReminderEnabled = LowBatteryReminderItem.IsChecked });
 
@@ -1188,6 +1192,8 @@ public partial class MainWindow : Window
                 ? updated.UsageReminderEnabled : saved.UsageReminderEnabled,
             LowBatteryReminderEnabled = updated.LowBatteryReminderEnabled != _settings.LowBatteryReminderEnabled
                 ? updated.LowBatteryReminderEnabled : saved.LowBatteryReminderEnabled,
+            CollapsedMessengerFlashEnabled = updated.CollapsedMessengerFlashEnabled != _settings.CollapsedMessengerFlashEnabled
+                ? updated.CollapsedMessengerFlashEnabled : saved.CollapsedMessengerFlashEnabled,
             AutoHideOnFullscreen = updated.AutoHideOnFullscreen != _settings.AutoHideOnFullscreen
                 ? updated.AutoHideOnFullscreen : saved.AutoHideOnFullscreen,
             TopClockEnabled = updated.TopClockEnabled != _settings.TopClockEnabled
@@ -1223,6 +1229,7 @@ public partial class MainWindow : Window
             updated.TopClockHideOnFullscreen != _settings.TopClockHideOnFullscreen;
         var fullscreenChanged = updated.AutoHideOnFullscreen != _settings.AutoHideOnFullscreen;
         var folderChanged = updated.ShortcutFolder != _settings.ShortcutFolder;
+        var messengerFlashChanged = updated.CollapsedMessengerFlashEnabled != _settings.CollapsedMessengerFlashEnabled;
         _settings = updated;
         var now = UsageSystemEvents.AwakeMilliseconds;
         _usageReminder.SetEnabled(_settings.UsageReminderEnabled, now);
@@ -1230,6 +1237,7 @@ public partial class MainWindow : Window
         if (CentralHubTip.IsOpen) UpdateHubTip();
         UpdateThemeMenu();
         RefreshBattery();
+        if (messengerFlashChanged) RefreshMessengerPresentation();
         if (clockChanged) ConfigureTopClock();
         if (fullscreenChanged || clockChanged) RefreshFullscreen();
         if (collapseChanged) UpdateAutoCollapse();
@@ -1252,6 +1260,7 @@ public partial class MainWindow : Window
         TranslucentItem.IsChecked = _settings.TranslucentBackground;
         UsageReminderEnabledItem.IsChecked = _settings.UsageReminderEnabled;
         LowBatteryReminderItem.IsChecked = _settings.LowBatteryReminderEnabled;
+        CollapsedMessengerFlashItem.IsChecked = _settings.CollapsedMessengerFlashEnabled;
         AutoHideOnFullscreenItem.IsChecked = _settings.AutoHideOnFullscreen;
         TopClockEnabledItem.IsChecked = _settings.TopClockEnabled;
         TopClockHideNearPointerItem.IsChecked = _settings.TopClockHideNearPointer;

@@ -35,6 +35,7 @@ try
 {
     string[] clockOptions = ["TopClockEnabled", "TopClockHideNearPointer", "TopClockHideOnFullscreen"];
     var defaults = load.Invoke(null, [path])!;
+    Require(Value(defaults, "CollapsedMessengerFlashEnabled") is true, "Collapsed message flash should default to enabled.");
     Require(Value(defaults, "LowBatteryReminderEnabled") is true && Value(defaults, "LowBatteryThreshold") is 20 &&
         Value(defaults, "CriticalBatteryThreshold") is 10, "Missing low battery defaults.");
     Require(reload.Invoke(null, [path]) is null, "A missing file must not reset active settings.");
@@ -54,6 +55,8 @@ try
     File.WriteAllText(path, """{"Theme":"Dark","ShortcutFolder":"Apps","QqOpenShortcut":"Ctrl+Shift+Q","UsageReminderEnabled":false,"UsageReminderFirstMinutes":40}""");
     prepare.Invoke(null, [path]);
     var migrated = ReadSettings();
+    Require((bool?)migrated["CollapsedMessengerFlashEnabled"] is true, "Migration omitted collapsed message flash.");
+    migrated["CollapsedMessengerFlashEnabled"] = false;
     foreach (var key in clockOptions)
     {
         Require(Value(defaults, key) is true && (bool?)migrated[key] is true, $"Missing default for {key}.");
@@ -87,6 +90,8 @@ try
     Require(Value(updated, "WeChatOpenShortcut") as string == "Alt+F8", "Did not reload the edited WeChat shortcut.");
     Require(settings.GetMethod("TrySave")!.Invoke(updated, [path]) is true, "Settings save failed.");
     var saved = ReadSettings();
+    Require(Value(updated, "CollapsedMessengerFlashEnabled") is false &&
+        (bool?)saved["CollapsedMessengerFlashEnabled"] is false, "Lost disabled collapsed message flash preference.");
     foreach (var key in clockOptions)
         Require(Value(updated, key) is false && (bool?)saved[key] is false, $"Lost {key} setting.");
     Require((bool?)saved["LowBatteryReminderEnabled"] is false && (int?)saved["LowBatteryThreshold"] == 35 &&

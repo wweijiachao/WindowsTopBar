@@ -177,6 +177,8 @@
                             </MenuItem>
                             <MenuItem x:Name="UsageReminderEnabledItem" Header="使用提醒" IsCheckable="True"
                                       Click="UsageReminderEnabled_Click" />
+                            <MenuItem x:Name="CollapsedMessengerFlashItem" Header="收起时消息图标闪烁" IsCheckable="True"
+                                      Click="CollapsedMessengerFlash_Click" />
                             <MenuItem x:Name="LowBatteryReminderItem" Header="低电量提醒" IsCheckable="True"
                                       Click="LowBatteryReminder_Click" />
                             <MenuItem x:Name="AutoHideOnFullscreenItem" Header="全屏自动隐藏" IsCheckable="True"
