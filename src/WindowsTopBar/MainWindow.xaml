@@ -29,7 +29,8 @@
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <DataTemplate x:Key="TopClockTemplate">
-            <Grid x:Name="NotchSurface" IsHitTestVisible="False" Height="24" HorizontalAlignment="Center">
+            <Grid x:Name="NotchSurface" IsHitTestVisible="False" Height="24" HorizontalAlignment="Center"
+                  VerticalAlignment="Top">
                 <Grid.Resources>
                     <DataTemplate x:Key="NotchEmojiTemplate">
                         <TextBlock Text="{Binding}" FontFamily="Segoe UI Emoji" FontSize="14" Foreground="#FFD265" />

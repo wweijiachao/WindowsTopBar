@@ -81,6 +81,7 @@ internal sealed class NotchLayout
     private readonly int _normalWidth;
     public int ReservedWidth => Items.Any(item => item.PreviewOnly && item.Visible) ? HostWidth : _normalWidth;
     public double Width { get; private set; } = BaseWidth;
+    public double TargetWidth { get; private set; } = BaseWidth;
     public double TimeOffset { get; private set; }
     public bool Animating => Items.Any(item => item.Animating);
 
@@ -121,10 +122,12 @@ internal sealed class NotchLayout
     private void Arrange()
     {
         Width = BaseWidth;
+        TargetWidth = BaseWidth;
         TimeOffset = 0;
         foreach (var item in Items)
         {
             Width += item.Width * item.Expansion;
+            if (item.Visible) TargetWidth += item.Width;
             TimeOffset -= (int)item.Side * item.Displacement;
         }
 

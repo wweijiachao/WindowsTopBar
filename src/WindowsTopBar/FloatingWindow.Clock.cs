@@ -15,6 +15,7 @@ internal sealed partial class FloatingWindow
     private NotchView? _notchView;
     private string _clockText = "";
     private const int ClockHeight = 24;
+    private const int ClockHostHeight = ClockHeight + 4;
     private const int ClockGap = 6;
     private const uint SwpHideWindow = 0x0080;
     private readonly DispatcherTimer _pointerTimer = new(DispatcherPriority.Background)
@@ -27,6 +28,7 @@ internal sealed partial class FloatingWindow
     private bool _hideNearPointer;
     private bool _clockFullscreen;
     private bool _clockVisible;
+    private readonly NotchReveal _reveal = new();
     private long? _restoreAt;
     private double _speed = 1;
     private double _bounce = 0.25;
@@ -54,7 +56,7 @@ internal sealed partial class FloatingWindow
         try
         {
             // No owner: hiding the floating panel on another monitor must not hide the clock.
-            _clockSource = new HwndSource(new HwndSourceParameters("WindowsTopBar.Clock", _notch.HostWidth, ClockHeight)
+            _clockSource = new HwndSource(new HwndSourceParameters("WindowsTopBar.Clock", _notch.HostWidth, ClockHostHeight)
             {
                 PositionX = 0,
                 PositionY = 0,
@@ -76,6 +78,7 @@ internal sealed partial class FloatingWindow
 
     private void RemoveClock()
     {
+        _reveal.Set(false, 0, 0, 0);
         FinishClockAnimation();
         _pointerTimer.Stop();
         _pointerTimer.Tick -= CheckClockPointer;
@@ -99,7 +102,7 @@ internal sealed partial class FloatingWindow
 
     public void SetNotchContent(string id, object? content)
     {
-        if (!_notch.Set(id, content, ClockSeconds(), _clockVisible ? _speed : 0, _bounce)) return;
+        if (!_notch.Set(id, content, ClockSeconds(), _reveal.Shown ? _speed : 0, _bounce)) return;
         UpdateClockFrame();
     }
 
@@ -107,7 +110,9 @@ internal sealed partial class FloatingWindow
 
     private void RenderClock(object? sender, EventArgs e)
     {
-        _notch.Advance(ClockSeconds(), _bounce);
+        var now = ClockSeconds();
+        _notch.Advance(now, _bounce);
+        _reveal.Advance(now);
         UpdateClockFrame();
     }
 
@@ -115,13 +120,18 @@ internal sealed partial class FloatingWindow
     {
         if (!_animating) return;
         _notch.Finish();
+        _reveal.Finish();
         UpdateClockFrame();
     }
 
     private void UpdateClockFrame()
     {
+        var visible = _reveal.Shown || _reveal.Animating;
+        if (!visible && _notch.Animating) _notch.Finish();
         _notchView?.Update(_notch, _clockText);
-        var active = _notch.Animating;
+        _notchView?.SetReveal(_reveal.Position);
+        ShowClock(visible);
+        var active = _notch.Animating || _reveal.Animating;
         if (_animating == active) return;
         if (active) CompositionTarget.Rendering += RenderClock;
         else CompositionTarget.Rendering -= RenderClock;
@@ -150,13 +160,15 @@ internal sealed partial class FloatingWindow
         var collisionWidth = (int)Math.Ceiling(reservation * _scale);
         var x = ClockLeft(screen.Right, collisionWidth, height, _clockMargin, panel)
             - (width - collisionWidth) / 2;
-        if (!SetWindowPos(_clockSource.Handle, 0, x, screen.Top, width, height, SwpNoActivate | SwpNoZOrder))
+        var hostHeight = (int)Math.Ceiling(ClockHostHeight * _scale);
+        if (!SetWindowPos(_clockSource.Handle, 0, x, screen.Top, width, hostHeight, SwpNoActivate | SwpNoZOrder))
         {
             Trace.TraceWarning("Could not position the top clock.");
             return;
         }
+        var initial = _clockBounds == default;
         _clockBounds = new Rect(x, screen.Top, x + width, screen.Top + height);
-        UpdateClockVisibility();
+        UpdateClockVisibility(initial);
     }
 
     // The primary display starts at (0, 0). Respect a saved panel position across the center.
@@ -176,32 +188,45 @@ internal sealed partial class FloatingWindow
     {
         if (_clockFullscreen == hide) return;
         _clockFullscreen = hide;
-        UpdateClockVisibility();
+        UpdateClockVisibility(immediate: true);
     }
 
-    private void UpdateClockVisibility()
+    private void UpdateClockVisibility(bool immediate)
     {
         if (_clockSource is null || _clockBounds == default) return;
         _pointerTimer.IsEnabled = _hideNearPointer && !_clockFullscreen;
         if (_pointerTimer.IsEnabled)
-            CheckClockPointer(this, EventArgs.Empty);
+            RefreshClockPointer(immediate);
         else
         {
             _restoreAt = null;
-            ShowClock(!_clockFullscreen);
+            SetClockReveal(!_clockFullscreen, immediate: true);
         }
     }
 
-    private void CheckClockPointer(object? sender, EventArgs e)
+    private void CheckClockPointer(object? sender, EventArgs e) => RefreshClockPointer(false);
+
+    private void RefreshClockPointer(bool immediate)
     {
         // Keep using the same physical rectangle while the native window is hidden.
         var bounds = _clockBounds;
-        var inset = (int)Math.Round((bounds.Right - bounds.Left - _notch.Width * _scale) / 2);
+        var inset = (int)Math.Round((bounds.Right - bounds.Left - _notch.TargetWidth * _scale) / 2);
         var near = GetCursorPos(out var point) &&
             point.X >= bounds.Left + inset - _clockMargin && point.X < bounds.Right - inset + _clockMargin &&
             point.Y >= bounds.Top && point.Y < bounds.Bottom + _clockMargin;
         _restoreAt = ClockRestoreTime(_restoreAt, near, Environment.TickCount64);
-        ShowClock(_restoreAt is null && !_clockFullscreen);
+        SetClockReveal(_restoreAt is null && !_clockFullscreen, immediate);
+    }
+
+    private void SetClockReveal(bool show, bool immediate)
+    {
+        if (show == _reveal.Shown && (!immediate || !_reveal.Animating))
+        {
+            ShowClock(show || _reveal.Animating);
+            return;
+        }
+        _reveal.Set(show, ClockSeconds(), immediate ? 0 : _speed, _bounce);
+        UpdateClockFrame();
     }
 
     // null: visible, MaxValue: waiting for the pointer to leave, otherwise a deadline.
@@ -215,7 +240,6 @@ internal sealed partial class FloatingWindow
     private void ShowClock(bool visible)
     {
         if (_clockSource is null || visible == _clockVisible) return;
-        if (!visible) FinishClockAnimation();
         if (SetWindowPos(_clockSource.Handle, 0, 0, 0, 0, 0,
             SwpNoActivate | SwpNoZOrder | SwpNoMove | SwpNoSize | (visible ? SwpShowWindow : SwpHideWindow)))
             _clockVisible = visible;

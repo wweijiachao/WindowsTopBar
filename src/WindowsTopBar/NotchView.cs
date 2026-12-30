@@ -12,6 +12,8 @@ internal sealed class NotchView
     private readonly Path _shape;
     private readonly TextBlock _time;
     private readonly TranslateTransform _timeShift = new();
+    private readonly TranslateTransform _slide = new();
+    private readonly ScaleTransform _stretch = new();
     private readonly List<(NotchComponent Item, ContentPresenter View, TranslateTransform Shift)> _views = [];
     public ContentPresenter Root { get; }
 
@@ -20,7 +22,9 @@ internal sealed class NotchView
         Root = new ContentPresenter { ContentTemplate = template, Content = layout };
         Root.ApplyTemplate();
         _surface = (Grid)template.FindName("NotchSurface", Root);
+        _surface.RenderTransform = _slide;
         _shape = (Path)template.FindName("NotchShape", Root);
+        _shape.RenderTransform = _stretch;
         _time = (TextBlock)template.FindName("NotchTime", Root);
         _time.RenderTransform = _timeShift;
 
@@ -37,6 +41,19 @@ internal sealed class NotchView
             _surface.Children.Add(view);
             _views.Add((item, view, shift));
         }
+    }
+
+    public void SetReveal(double position)
+    {
+        // During overshoot keep the top edge attached and leave text at its native scale.
+        var visible = Math.Min(position, 1);
+        var stretch = Math.Max(1, position);
+        _slide.Y = (visible - 1) * _surface.Height;
+        _stretch.ScaleY = stretch;
+        _surface.Opacity = Math.Min(1, visible * 4) * (0.7 + 0.3 * visible);
+        var shiftY = (stretch - 1) * _surface.Height / 2;
+        _timeShift.Y = shiftY;
+        foreach (var (_, _, shift) in _views) shift.Y = shiftY;
     }
 
     public void Update(NotchLayout layout, string time)

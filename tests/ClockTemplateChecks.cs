@@ -37,7 +37,7 @@ internal static class ClockTemplateChecks
         var layoutType = Model("NotchLayout");
         var layout = Activator.CreateInstance(layoutType, [items])!;
         var hostWidth = (int)layoutType.GetProperty("HostWidth")!.GetValue(layout)!;
-        var size = new Size(hostWidth, 24);
+        var size = new Size(hostWidth, 28);
         var set = layoutType.GetMethod("Set")!;
         var advance = layoutType.GetMethod("Advance")!;
 
@@ -109,6 +109,44 @@ internal static class ClockTemplateChecks
 
         int Reservation() => (int)layoutType.GetProperty("ReservedWidth")!.GetValue(layout)!;
         Check(88, 0, null, 0);
+        // Sample the real transforms in the detached template, including reversals.
+        var revealType = Model("NotchReveal");
+        var reveal = Activator.CreateInstance(revealType)!;
+        var request = revealType.GetMethod("Set")!;
+        var tick = revealType.GetMethod("Advance")!;
+        var move = viewType.GetMethod("SetReveal")!;
+        void Show(bool shown, double at, double speed = 1) =>
+            request.Invoke(reveal, [shown, at, speed, 0.25]);
+        double Sample(double at)
+        {
+            tick.Invoke(reveal, [at]);
+            var position = (double)revealType.GetProperty("Position")!.GetValue(reveal)!;
+            move.Invoke(view, [position]);
+            var top = shape.TranslatePoint(new Point(), presenter).Y;
+            var bottom = shape.TranslatePoint(new Point(0, 24), presenter).Y;
+            var textHeight = time.TranslatePoint(new Point(0, time.ActualHeight), presenter).Y -
+                time.TranslatePoint(new Point(), presenter).Y;
+            if (!double.IsFinite(position) || top > 0.001 || bottom > size.Height ||
+                Math.Abs(bottom - position * 24) > 0.01 || Math.Abs(textHeight - time.ActualHeight) > 0.01)
+                throw new Exception($"Detached edge, clipped bounce or distorted text at {position}.");
+            return position;
+        }
+        Show(true, 0, 0);
+        Show(false, 0);
+        if (Sample(0.075) is <= 0 or >= 1 || Sample(0.15) != 0 || surface.Opacity != 0)
+            throw new Exception("Pointer hide did not slide out completely.");
+        Show(true, 1);
+        var revealPeak = Enumerable.Range(0, 33).Max(i => Sample(1 + i * 0.01));
+        if (revealPeak <= 1 || Sample(1.33) != 1 || surface.Opacity != 1)
+            throw new Exception("Missing pointer return bounce.");
+        Show(false, 2, 0);
+        Show(true, 2, 0.75);
+        var before = Sample(2.05);
+        Show(false, 2.05, 0.75);
+        if (Sample(2.05) != before || Sample(2.26) != 0)
+            throw new Exception("Pointer reentry jumped or missed its target.");
+        Show(true, 3, 0);
+        if (Sample(3) != 1) throw new Exception("Immediate restore failed.");
         if (Reservation() >= hostWidth) throw new Exception("Hidden preview consumes panel clearance.");
         var springType = assembly.GetType("WindowsTopBar.ClockSpring", true)!;
         var sample = springType.GetMethod("Sample")!;
