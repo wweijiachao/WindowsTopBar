@@ -32,35 +32,49 @@
             <Grid x:Name="NotchSurface" IsHitTestVisible="False" Height="24" HorizontalAlignment="Center"
                   VerticalAlignment="Top">
                 <Grid.Resources>
+                    <SolidColorBrush x:Key="NotchBackground" Color="#202020" />
+                    <SolidColorBrush x:Key="NotchPrimary" Color="#D4D4D4" />
+                    <SolidColorBrush x:Key="NotchSecondary" Color="#C8C8C8" />
+                    <SolidColorBrush x:Key="NotchSuccess" Color="#86BF9C" />
+                    <SolidColorBrush x:Key="NotchWarning" Color="#DDB16E" />
+                    <SolidColorBrush x:Key="NotchCritical" Color="#E58A8A" />
                     <DataTemplate x:Key="NotchEmojiTemplate">
-                        <TextBlock Text="{Binding}" FontFamily="Segoe UI Emoji" FontSize="14" Foreground="#FFD265" />
+                        <TextBlock Text="{Binding}" FontFamily="Segoe UI Emoji" FontSize="14" Foreground="{StaticResource NotchWarning}" />
                     </DataTemplate>
                     <DataTemplate x:Key="NotchBatteryTemplate">
-                        <StackPanel x:Name="NotchBattery" Orientation="Horizontal" TextElement.Foreground="{Binding BatteryBrush}"
+                        <StackPanel x:Name="NotchBattery" Orientation="Horizontal" TextElement.Foreground="{StaticResource NotchSecondary}"
                                     TextElement.FontSize="12" TextElement.FontWeight="SemiBold">
                             <Canvas Width="23" Height="15" VerticalAlignment="Center">
                                 <Rectangle Width="19" Height="11" Canvas.Left="1" Canvas.Top="2"
-                                           RadiusX="2.5" RadiusY="2.5" StrokeThickness="1.4" Stroke="{Binding BatteryBrush}" />
+                                           RadiusX="2.5" RadiusY="2.5" StrokeThickness="1.4"
+                                           Stroke="{Binding Path=(TextElement.Foreground), ElementName=NotchBattery}" />
                                 <Rectangle x:Name="NotchTerminal" Width="1.7" Height="4.5" Canvas.Left="20.5" Canvas.Top="5.25"
-                                           RadiusX="0.75" RadiusY="0.75" Fill="{Binding BatteryBrush}" />
-                                <Path x:Name="NotchBolt" Visibility="Collapsed" Fill="{Binding BatteryBrush}"
+                                           RadiusX="0.75" RadiusY="0.75" Fill="{Binding Path=(TextElement.Foreground), ElementName=NotchBattery}" />
+                                <Path x:Name="NotchBolt" Visibility="Collapsed" Fill="{Binding Path=(TextElement.Foreground), ElementName=NotchBattery}"
                                       Data="M 24.5,2 L 20,8 H 23 L 21.5,13 L 26,6.5 H 23 Z" />
                                 <Rectangle Width="{Binding BatteryFillWidth}" Height="6.5" Canvas.Left="3.25" Canvas.Top="4.25"
-                                           RadiusX="1" RadiusY="1" Fill="{Binding BatteryBrush}" />
+                                           RadiusX="1" RadiusY="1" Fill="{Binding Path=(TextElement.Foreground), ElementName=NotchBattery}" />
                             </Canvas>
                             <TextBlock Text="{Binding BatteryText}" Margin="4,0,0,0" VerticalAlignment="Center" />
                         </StackPanel>
                         <DataTemplate.Triggers>
                             <DataTrigger Binding="{Binding Charging}" Value="True">
+                                <Setter TargetName="NotchBattery" Property="TextElement.Foreground" Value="{StaticResource NotchSuccess}" />
                                 <Setter TargetName="NotchTerminal" Property="Visibility" Value="Collapsed" />
                                 <Setter TargetName="NotchBolt" Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Warning}" Value="Low">
+                                <Setter TargetName="NotchBattery" Property="TextElement.Foreground" Value="{StaticResource NotchWarning}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Warning}" Value="Critical">
+                                <Setter TargetName="NotchBattery" Property="TextElement.Foreground" Value="{StaticResource NotchCritical}" />
                             </DataTrigger>
                         </DataTemplate.Triggers>
                     </DataTemplate>
                 </Grid.Resources>
-                <Path x:Name="NotchShape" Fill="#202020" />
+                <Path x:Name="NotchShape" Fill="{StaticResource NotchBackground}" />
                 <TextBlock x:Name="NotchTime" FontFamily="Consolas" FontSize="14" FontWeight="Bold"
-                           Typography.NumeralAlignment="Tabular" Foreground="#D4D4D4"
+                           Typography.NumeralAlignment="Tabular" Foreground="{StaticResource NotchPrimary}"
                            HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Grid>
         </DataTemplate>

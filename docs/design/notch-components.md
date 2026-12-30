@@ -9,9 +9,13 @@
 | `FloatingWindow.Clock.cs` | 注册组件，管理透明窗口、显示器避让和逐帧回调 |
 | `NotchLayout.cs` | 每个组件独立保存内容、目标、速度和淡入淡出进度，统一计算布局 |
 | `NotchView.cs` | 加载一次模板，复用组件容器，更新轮廓、透明度和位移 |
-| `NotchBattery.cs` | 电池配色、数字、填充宽度和三位数位置修正 |
+| `NotchBattery.cs` | 电池状态、数字、填充宽度和三位数位置修正 |
 | `ClockSpring.cs` | 按时间采样弹簧曲线和透明度 |
 | `MainWindow.ClockPreview.cs` | 将预览选择传给刘海，恢复最新的真实提醒 |
+
+## 刘海配色
+
+`MainWindow.xaml` 的 `NotchSurface.Resources` 集中定义背景、主要文字、次要文字、成功、提醒和严重警告画刷。新组件可用 `{StaticResource NotchSecondary}` 等资源。电池模板根据充电状态和提醒级别设置统一的前景色，轮廓、填充、端子、闪电和百分比共用该画刷。预览面板用模拟状态驱动同一模板。
 
 ## 新增一个左侧组件
 

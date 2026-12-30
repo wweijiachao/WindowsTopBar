@@ -3,7 +3,7 @@ using System.Windows.Input;
 
 namespace WindowsTopBar;
 
-internal enum NotchPreview { Real, Empty, Left, Right, Both }
+internal enum NotchPreview { Real, Empty, Left, Normal, Charging, Low, Critical, Both }
 
 public partial class ClockPreviewWindow : Window
 {
@@ -24,7 +24,10 @@ public partial class ClockPreviewWindow : Window
         State.Text = state switch
         {
             NotchPreview.Left => "左侧提示",
-            NotchPreview.Right => "模拟低电量 17%",
+            NotchPreview.Normal => "普通电量 80%",
+            NotchPreview.Charging => "充电中 80%",
+            NotchPreview.Low => "低电量 17%",
+            NotchPreview.Critical => "严重低电量 5%",
             NotchPreview.Both => "左右同时显示",
             NotchPreview.Empty => "仅显示时钟",
             _ => "真实状态"
@@ -39,7 +42,10 @@ public partial class ClockPreviewWindow : Window
     }
 
     private void Left_Click(object sender, RoutedEventArgs e) => SelectState(NotchPreview.Left);
-    private void Right_Click(object sender, RoutedEventArgs e) => SelectState(NotchPreview.Right);
+    private void Normal_Click(object sender, RoutedEventArgs e) => SelectState(NotchPreview.Normal);
+    private void Charging_Click(object sender, RoutedEventArgs e) => SelectState(NotchPreview.Charging);
+    private void Low_Click(object sender, RoutedEventArgs e) => SelectState(NotchPreview.Low);
+    private void Critical_Click(object sender, RoutedEventArgs e) => SelectState(NotchPreview.Critical);
     private void Both_Click(object sender, RoutedEventArgs e) => SelectState(NotchPreview.Both);
     private void Collapse_Click(object sender, RoutedEventArgs e) => SelectState(NotchPreview.Empty);
     internal void Restore() => SelectState(NotchPreview.Real);
@@ -59,7 +65,7 @@ public partial class ClockPreviewWindow : Window
             await Task.Delay(150 + Duration(false), playback.Token);
             if (sequence)
             {
-                foreach (var state in new[] { NotchPreview.Left, NotchPreview.Both, NotchPreview.Right, NotchPreview.Left })
+                foreach (var state in new[] { NotchPreview.Left, NotchPreview.Both, NotchPreview.Low, NotchPreview.Left })
                 {
                     SetState(state);
                     await Task.Delay(450 + Duration(true), playback.Token);

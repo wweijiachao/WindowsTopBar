@@ -234,6 +234,26 @@ internal static class ClockTemplateChecks
         Check(144, -29, 90, 0);
         if (bolt.Visibility != Visibility.Collapsed || (bool)layoutType.GetProperty("Animating")!.GetValue(layout)!)
             throw new Exception("Stopping charging should clear the bolt and keep the battery visible.");
+        void CheckColor(object battery, int percent, string key)
+        {
+            Set("battery", battery);
+            Check(144, -29, percent, 0);
+            var panel = (StackPanel)batterySlot.ContentTemplate.FindName("NotchBattery", batterySlot);
+            var label = panel.Children.OfType<TextBlock>().Single();
+            var icon = panel.Children.OfType<Canvas>().Single();
+            var brush = surface.FindResource(key);
+            if (label.Foreground != brush || time.Foreground != surface.FindResource("NotchPrimary") ||
+                shape.Fill != surface.FindResource("NotchBackground"))
+                throw new Exception($"Unexpected text or background for {key}.");
+            foreach (var part in icon.Children.OfType<System.Windows.Shapes.Shape>())
+                if ((part.Stroke ?? part.Fill) != brush)
+                    throw new Exception($"Battery icon and text use different colors for {key}.");
+        }
+        CheckColor(charging, 89, "NotchSuccess");
+        CheckColor(plugged, 90, "NotchSecondary");
+        CheckColor(Battery(17), 17, "NotchWarning");
+        CheckColor(Battery(5), 5, "NotchCritical");
+        CheckColor(plugged, 90, "NotchSecondary");
         Console.WriteLine("Clock template, content, side ordering, reversals and animation checks passed.");
     }
 }

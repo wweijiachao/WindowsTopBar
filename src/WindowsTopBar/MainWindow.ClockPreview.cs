@@ -52,8 +52,15 @@ public partial class MainWindow
         _floatingWindow.SetNotchContent("preview", state is NotchPreview.Left or NotchPreview.Both ? "⭐" : null);
         if (_previewingClock)
         {
-            var showBattery = state is NotchPreview.Right or NotchPreview.Both;
-            _floatingWindow.SetNotchContent("battery", showBattery ? new NotchBatteryStatus(17, BatteryWarning.Low) : null);
+            var battery = state switch
+            {
+                NotchPreview.Normal => new NotchBatteryStatus(80, BatteryWarning.None),
+                NotchPreview.Charging => new NotchBatteryStatus(80, BatteryWarning.None) { Charging = true },
+                NotchPreview.Low or NotchPreview.Both => new NotchBatteryStatus(17, BatteryWarning.Low),
+                NotchPreview.Critical => new NotchBatteryStatus(5, BatteryWarning.Critical),
+                _ => null
+            };
+            _floatingWindow.SetNotchContent("battery", battery);
         }
         else
             UpdateNotchBattery();

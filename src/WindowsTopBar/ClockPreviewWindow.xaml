@@ -10,20 +10,35 @@
             <TextBlock x:Name="Speed" DockPanel.Dock="Right" Margin="24,0,0,0" VerticalAlignment="Center" />
             <TextBlock x:Name="State" Text="真实状态" FontWeight="SemiBold" FontSize="15" />
         </DockPanel>
-        <UniformGrid Rows="2" Columns="3" Width="348" Margin="-4,0,-4,0">
-            <UniformGrid.Resources>
+        <StackPanel Width="348" Margin="-4,0,-4,0">
+            <StackPanel.Resources>
                 <Style TargetType="Button">
                     <Setter Property="Height" Value="34" />
                     <Setter Property="Margin" Value="4" />
                 </Style>
-            </UniformGrid.Resources>
-            <Button Content="左侧提示" Click="Left_Click" />
-            <Button Content="右侧电量 17%" Click="Right_Click" />
-            <Button Content="同时显示" Click="Both_Click" />
-            <Button Content="全部收起" Click="Collapse_Click" />
-            <Button Content="连续切换" Click="Sequence_Click" />
-            <Button Content="完整播放" Click="Play_Click" IsDefault="True" />
-        </UniformGrid>
+                <Style TargetType="TextBlock">
+                    <Setter Property="Margin" Value="4,4,4,2" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                </Style>
+            </StackPanel.Resources>
+            <TextBlock Text="电池配色" />
+            <UniformGrid Columns="2">
+                <Button Content="普通 80%" Click="Normal_Click" />
+                <Button Content="充电中 80%" Click="Charging_Click" />
+                <Button Content="低电量 17%" Click="Low_Click" />
+                <Button Content="严重低电量 5%" Click="Critical_Click" />
+            </UniformGrid>
+            <TextBlock Text="布局与动画" Margin="4,12,4,2" />
+            <UniformGrid Columns="3">
+                <Button Content="左侧提示" Click="Left_Click" />
+                <Button Content="同时显示" Click="Both_Click" />
+                <Button Content="全部收起" Click="Collapse_Click" />
+            </UniformGrid>
+            <UniformGrid Columns="2">
+                <Button Content="连续切换" Click="Sequence_Click" />
+                <Button Content="完整播放" Click="Play_Click" IsDefault="True" />
+            </UniformGrid>
+        </StackPanel>
         <TextBlock Margin="0,12,0,12" Text="在屏幕顶部预览，关闭面板后恢复真实状态。" />
         <DockPanel LastChildFill="False">
             <Button Content="关闭" DockPanel.Dock="Right" Width="72" Height="30" Click="Close_Click" />
