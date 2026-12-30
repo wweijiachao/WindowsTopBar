@@ -8,17 +8,26 @@
     <StackPanel Margin="20,16,20,18">
         <DockPanel Margin="0,0,0,14">
             <TextBlock x:Name="Speed" DockPanel.Dock="Right" Margin="24,0,0,0" VerticalAlignment="Center" />
-            <TextBlock x:Name="State" Text="真实电量" FontWeight="SemiBold" FontSize="15" />
+            <TextBlock x:Name="State" Text="真实状态" FontWeight="SemiBold" FontSize="15" />
         </DockPanel>
-        <UniformGrid Rows="1" Width="324">
-            <Button Content="展开 17%" Height="34" Margin="0,0,4,0" Click="Expand_Click" />
-            <Button Content="收起" Margin="4,0" Click="Collapse_Click" />
-            <Button Content="完整播放" Margin="4,0,0,0" Click="Play_Click" IsDefault="True" />
+        <UniformGrid Rows="2" Columns="3" Width="348" Margin="-4,0,-4,0">
+            <UniformGrid.Resources>
+                <Style TargetType="Button">
+                    <Setter Property="Height" Value="34" />
+                    <Setter Property="Margin" Value="4" />
+                </Style>
+            </UniformGrid.Resources>
+            <Button Content="左侧提示" Click="Left_Click" />
+            <Button Content="右侧电量 17%" Click="Right_Click" />
+            <Button Content="同时显示" Click="Both_Click" />
+            <Button Content="全部收起" Click="Collapse_Click" />
+            <Button Content="连续切换" Click="Sequence_Click" />
+            <Button Content="完整播放" Click="Play_Click" IsDefault="True" />
         </UniformGrid>
-        <TextBlock Margin="0,14,0,12" Text="在屏幕顶部预览，关闭面板后恢复真实电量。" />
+        <TextBlock Margin="0,12,0,12" Text="在屏幕顶部预览，关闭面板后恢复真实状态。" />
         <DockPanel LastChildFill="False">
             <Button Content="关闭" DockPanel.Dock="Right" Width="72" Height="30" Click="Close_Click" />
-            <Button Content="恢复真实电量" Width="112" Height="30" Click="Restore_Click" />
+            <Button Content="恢复真实状态" Width="112" Height="30" Click="Restore_Click" />
         </DockPanel>
     </StackPanel>
 </Window>

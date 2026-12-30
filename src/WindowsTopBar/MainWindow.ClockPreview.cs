@@ -39,18 +39,22 @@ public partial class MainWindow
         _clockPreview.Closed += (_, _) =>
         {
             _clockPreview = null;
-            PreviewClock(null);
+            PreviewClock(NotchPreview.Real);
         };
         _clockPreview.UpdateSpeed(_settings.TopClockAnimationSpeed);
         _clockPreview.Show();
     }
 
-    private void PreviewClock(bool? expanded)
+    private void PreviewClock(NotchPreview state)
     {
         if (_closing || _floatingWindow is null) return;
-        _previewingClock = expanded.HasValue;
-        if (expanded.HasValue)
-            _floatingWindow.SetClockBattery(expanded.Value ? 17 : null, expanded.Value ? BatteryWarning.Low : BatteryWarning.None);
+        _previewingClock = state != NotchPreview.Real;
+        _floatingWindow.SetNotchContent("preview", state is NotchPreview.Left or NotchPreview.Both ? "⭐" : null);
+        if (_previewingClock)
+        {
+            var showBattery = state is NotchPreview.Right or NotchPreview.Both;
+            _floatingWindow.SetClockBattery(showBattery ? 17 : null, showBattery ? BatteryWarning.Low : BatteryWarning.None);
+        }
         else
             _floatingWindow.SetClockBattery(_battery?.Percentage, _batteryWarning);
         ApplyLayout();

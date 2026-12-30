@@ -20,11 +20,26 @@ internal static class ClockTemplateChecks
     public static void Main(string[] args)
     {
         var assembly = Assembly.LoadFrom(Path.GetFullPath(args[0]));
-        var floating = assembly.GetType("WindowsTopBar.FloatingWindow", true)!;
-        var faceType = floating.GetNestedType("ClockFace", BindingFlags.NonPublic)!;
-        var warningType = assembly.GetType("WindowsTopBar.BatteryWarning", true)!;
-        object Face(int? percent, string warning) =>
-            Activator.CreateInstance(faceType, "14:06", percent, Enum.Parse(warningType, warning))!;
+        Type Model(string name) => assembly.GetType("WindowsTopBar." + name, true)!;
+        var side = Model("NotchSide");
+        var component = Model("NotchComponent");
+        var warningType = Model("BatteryWarning");
+        object Battery(int percent) => Activator.CreateInstance(Model("NotchBatteryStatus"), percent,
+            Enum.Parse(warningType, percent <= 10 ? "Critical" : "Low"))!;
+        object Emoji(string id, int order) => Activator.CreateInstance(component, id,
+            Enum.Parse(side, "Left"), order, 28d, "NotchEmojiTemplate")!;
+        var items = Array.CreateInstance(component, 3);
+        items.SetValue(Emoji("outer", 1), 0);
+        items.SetValue(Activator.CreateInstance(Model("NotchBattery")), 1);
+        var preview = Emoji("preview", 0);
+        component.GetProperty("PreviewOnly")!.SetValue(preview, true);
+        items.SetValue(preview, 2);
+        var layoutType = Model("NotchLayout");
+        var layout = Activator.CreateInstance(layoutType, [items])!;
+        var hostWidth = (int)layoutType.GetProperty("HostWidth")!.GetValue(layout)!;
+        var size = new Size(hostWidth, 24);
+        var set = layoutType.GetMethod("Set")!;
+        var advance = layoutType.GetMethod("Advance")!;
 
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
         var xml = XDocument.Load("src/WindowsTopBar/MainWindow.xaml").Descendants()
@@ -32,18 +47,77 @@ internal static class ClockTemplateChecks
         xml.Attribute(x + "Key")!.Remove();
         xml.SetAttributeValue(XNamespace.Xmlns + "x", x.NamespaceName);
         var template = (DataTemplate)XamlReader.Parse(xml.ToString());
-        var create = floating.GetMethod("CreateClockPresenter", BindingFlags.Static | BindingFlags.NonPublic)!;
-        var presenter = (ContentPresenter)create.Invoke(null, [template, Face(null, "None")])!;
+        var viewType = Model("NotchView");
+        var view = Activator.CreateInstance(viewType, template, layout)!;
+        var presenter = (ContentPresenter)viewType.GetProperty("Root")!.GetValue(view)!;
+        var update = viewType.GetMethod("Update")!;
+        var surface = (Grid)template.FindName("NotchSurface", presenter);
+        var time = (TextBlock)template.FindName("NotchTime", presenter);
+        var shape = (System.Windows.Shapes.Path)template.FindName("NotchShape", presenter);
+        var slots = surface.Children.OfType<ContentPresenter>().ToArray();
+        var now = 0d;
+        var bounce = 0.25;
+        void Set(string id, object? value, double speed = 1) => set.Invoke(layout, [id, value, now, speed, bounce]);
+        void Frame()
+        {
+            advance.Invoke(layout, [now, bounce]);
+            update.Invoke(view, [layout, "14:06"]);
+            // This detached visual tree has no dispatcher layout pass.
+            surface.InvalidateMeasure();
+            presenter.InvalidateMeasure();
+            presenter.Measure(size);
+            presenter.Arrange(new Rect(size));
+            var width = shape.Data.Bounds.Width;
+            if (width > hostWidth || width < 70 || !double.IsFinite(width)) throw new Exception("Invalid outline.");
+            var edge = (hostWidth - width) / 2 + 8;
+            var visible = slots.Where(slot => slot.Visibility == Visibility.Visible && slot.Opacity > 0)
+                .Cast<FrameworkElement>().Append(time).OrderBy(Left);
+            foreach (var visual in visible)
+            {
+                var left = Left(visual);
+                if (visual.ActualWidth <= 0 || left < edge - 0.5 || left + visual.ActualWidth > (hostWidth + width) / 2 - 7.5)
+                    throw new Exception($"Overlap or clipping at {now}, width={width}, edge={edge}, left={left}, size={visual.ActualWidth}");
+                edge = left + visual.ActualWidth;
+            }
+        }
+        double Left(FrameworkElement element) => element.TranslatePoint(new Point(), presenter).X;
+        void Run(int frames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                now += 0.01;
+                Frame();
+            }
+        }
+        void Check(double width, double shift, int? percent, int stars)
+        {
+            Frame();
+            if (Math.Abs(shape.Data.Bounds.Width - width) > 0.001 ||
+                Math.Abs(Left(time) + time.ActualWidth / 2 - hostWidth / 2d - shift) > 0.01 ||
+                slots.Count(slot => slot.Visibility == Visibility.Visible && slot.Opacity == 1) !=
+                    stars + (percent.HasValue ? 1 : 0))
+                throw new Exception($"Wrong settled layout for {width} / {shift} at {now}");
+            if (percent.HasValue)
+            {
+                var slot = slots.Single(s => s.Content?.GetType().Name == "NotchBatteryStatus");
+                var panel = (StackPanel)slot.ContentTemplate.FindName("NotchBattery", slot);
+                if (panel.Children.OfType<TextBlock>().Single().Text != $"{percent}%" ||
+                    panel.Children.OfType<Canvas>().Single().ActualWidth <= 0)
+                    throw new Exception("Battery icon or percentage missing.");
+            }
+        }
 
-        Check(null);
+        int Reservation() => (int)layoutType.GetProperty("ReservedWidth")!.GetValue(layout)!;
+        Check(88, 0, null, 0);
+        if (Reservation() >= hostWidth) throw new Exception("Hidden preview consumes panel clearance.");
         var springType = assembly.GetType("WindowsTopBar.ClockSpring", true)!;
         var sample = springType.GetMethod("Sample")!;
-        var opacity = springType.GetMethod("Opacity")!;
         var start = Activator.CreateInstance(springType, 0d, 0d)!;
         double Position(object state) => (double)springType.GetProperty("Position")!.GetValue(state)!;
         var peak = 0d;
-        foreach (var bounce in new[] { 0d, 0.25, 0.4 })
+        foreach (var strength in new[] { 0d, 0.25, 0.4 })
         {
+            bounce = strength;
             for (var i = 0; i <= 38; i++)
             {
                 var state = sample.Invoke(start, [true, i / 100d, 0.38, bounce])!;
@@ -51,66 +125,65 @@ internal static class ClockTemplateChecks
                 if (bounce == 0.25) peak = Math.Max(peak, position);
                 if (!double.IsFinite(position) || (bounce == 0 && position > 1) || (i == 38 && position != 1))
                     throw new InvalidOperationException("Invalid spring trajectory.");
-                var fade = (double)opacity.Invoke(null, [true, 0d, position, i / 38d])!;
-                foreach (var percent in new[] { 17, 100 })
-                    CheckFrame(percent, position, fade);
                 if (i == 8 && (!state.Equals(sample.Invoke(state, [false, 0d, 0.30, bounce])) ||
                     Position(sample.Invoke(state, [false, 0.30, 0.30, bounce])!) != 0))
                     throw new InvalidOperationException("Reversal lost initial state or missed endpoint.");
             }
-        }
-        var open = Activator.CreateInstance(springType, 1d, 0d)!;
-        for (var i = 0; i <= 30; i++)
-        {
-            var state = sample.Invoke(open, [false, Math.Max(0d, i / 100d - 0.069), 0.231, 0.25])!;
-            var position = Position(state);
-            var fade = (double)opacity.Invoke(null, [false, 1d, position, i / 30d])!;
-            CheckFrame(100, position, fade);
-        }
-        if (peak <= 1.05 || peak >= 1.12) throw new InvalidOperationException("Unexpected default overshoot.");
-        presenter.Content = Face(17, "Low");
-        Check(17);
-        presenter.Content = Face(100, "Low");
-        Check(100);
-        presenter.Content = Face(5, "Critical");
-        Check(5);
-        presenter.Content = Face(null, "None");
-        Check(null);
-        Console.WriteLine("Clock battery visibility and percentage checks passed.");
 
-        void CheckFrame(int percent, double position, double fade)
-        {
-            var frame = Face(percent, "Low");
-            faceType.GetProperty("Progress")!.SetValue(frame, position);
-            faceType.GetProperty("Fade")!.SetValue(frame, fade);
-            presenter.Content = frame;
-            Check(percent, fade);
-        }
-
-        void Check(int? percent, double? fade = null)
-        {
-            var size = new Size(160, 24);
-            presenter.Measure(size);
-            presenter.Arrange(new Rect(size));
-            var panel = (StackPanel)template.FindName("NotchBattery", presenter);
-            var label = panel.Children.OfType<TextBlock>().Single();
-            var time = (TextBlock)template.FindName("NotchTime", presenter);
-            var shape = (System.Windows.Shapes.Path)template.FindName("NotchShape", presenter);
-            if (shape.Data is null || shape.Data.Bounds.Width > 160 ||
-                Math.Abs(panel.Opacity - (fade ?? (percent.HasValue ? 1 : 0))) > 0.001)
-                throw new InvalidOperationException("Clock outline or fade binding failed.");
-            if (panel.Opacity > 0)
+            foreach (int percent in new[] { 17, 100 })
             {
-                var timeRight = time.TranslatePoint(new Point(time.ActualWidth, 0), presenter).X;
-                var batteryLeft = panel.TranslatePoint(new Point(), presenter).X;
-                var edge = (160 + shape.Data.Bounds.Width) / 2 - 8;
-                if (batteryLeft < timeRight || batteryLeft + panel.ActualWidth > edge + 0.5)
-                    throw new InvalidOperationException($"Clock width {shape.Data.Bounds.Width}, time ends {timeRight}, battery at {batteryLeft} + {panel.ActualWidth}, edge {edge}, opacity {panel.Opacity}.");
+                Set("battery", Battery(percent));
+                Run(40);
+                Check(144, -29, percent, 0);
+                Set("preview", "⭐");
+                Run(40);
+                Check(172, -15, percent, 1);
+                Set("battery", null);
+                Run(32);
+                Check(116, 14, null, 1);
+                Set("preview", null);
+                Set("battery", Battery(percent));
+                Run(40);
+                Check(144, -29, percent, 0);
+                Set("battery", null);
+                Run(32);
+                Check(88, 0, null, 0);
+                Set("preview", "⭐");
+                Set("battery", Battery(percent));
+                Run(40);
+                Check(172, -15, percent, 1);
+                Set("outer", "⭐");
+                Run(40);
+                Check(200, -1, percent, 2);
+                if (Left(slots[2]) >= Left(slots[1])) throw new Exception("Incorrect same-side ordering.");
+                Set("preview", null);
+                Run(12);
+                Set("preview", "⭐");
+                Set("battery", null);
+                Run(7);
+                Set("battery", Battery(5));
+                Run(40);
+                Check(200, -1, 5, 2);
+                Set("battery", null);
+                Set("preview", null);
+                Set("outer", null);
+                Run(32);
+                Check(88, 0, null, 0);
             }
-            if (panel.Visibility != (percent.HasValue ? Visibility.Visible : Visibility.Collapsed) ||
-                (percent.HasValue && (label.Text != $"{percent}%" || label.ActualWidth <= 0 ||
-                    panel.Children.OfType<Canvas>().Single().ActualWidth <= 0)))
-                throw new InvalidOperationException($"Unexpected battery display at {percent}%.");
         }
+        if (peak <= 1.05 || peak >= 1.12) throw new Exception("Unexpected default overshoot.");
+        Set("preview", "⭐", 0);
+        Set("battery", Battery(17), 0);
+        Check(172, -15, 17, 1);
+        if (Reservation() != hostWidth) throw new Exception("Visible preview lost its clearance.");
+        Set("battery", Battery(5));
+        Check(172, -15, 5, 1);
+        if ((bool)layoutType.GetProperty("Animating")!.GetValue(layout)!)
+            throw new Exception("Updating a visible component restarted animation.");
+        Set("preview", null);
+        Run(10);
+        layoutType.GetMethod("Finish")!.Invoke(layout, null);
+        Check(144, -29, 5, 0);
+        Console.WriteLine("Clock template, content, side ordering, reversals and animation checks passed.");
     }
 }

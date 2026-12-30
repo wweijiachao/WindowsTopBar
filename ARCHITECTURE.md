@@ -27,8 +27,8 @@
 
 - 主窗口消息钩子拦截 `WM_SYSCOMMAND` 中的 `SC_CLOSE`（比较前用 `0xFFF0` 屏蔽系统保留的低四位），阻止 Alt+F4 及同类系统关闭入口。右键菜单「退出」继续直接调用 `Close()`；`WM_CLOSE` 不拦截，保留 `Process.CloseMainWindow()` 等进程管理正常关闭路径，沿用现有资源清理流程。
 - 主窗口在 `SourceInitialized` 时安装消息钩子，使用置顶工具窗口样式，保留 `WM_MOUSEACTIVATE` 的不激活处理。单图标为 36 × 36 DIP，不注册 AppBar，不预留工作区。 [悬浮窗定位](src/WindowsTopBar/FloatingWindow.cs)
-- [顶部时钟](src/WindowsTopBar/FloatingWindow.Clock.cs)使用无所有者、置顶、鼠标穿透且不激活的独立 `HwndSource`。主屏顶部中央放置 88 × 24 DIP 的时钟，显示低电量提醒时加宽至 144 DIP。透明窗口固定宽 160 DIP，预留回弹空间。鼠标避让使用当前可见宽度。仅在启用鼠标避让且未因全屏隐藏时每 50 毫秒检查指针与可见轮廓的屏幕矩形，离开 500 毫秒后恢复。停用或退出时释放窗口和定时器。
-- [刘海动画](src/WindowsTopBar/ClockSpring.cs)按经过时间计算阻尼弹簧的位置与速度，反向切换时从当前状态继续。仅在过渡期间订阅 `CompositionTarget.Rendering`，逐帧更新轮廓、时间位置和电池淡入淡出。结束、隐藏或关闭时解除订阅。[预览面板](src/WindowsTopBar/ClockPreviewWindow.xaml)只临时替换顶部时钟的电量输入，主窗口继续跟踪真实电量，恢复时使用最新快照。
+- [顶部时钟](src/WindowsTopBar/FloatingWindow.Clock.cs)使用无所有者、置顶、鼠标穿透且不激活的独立 `HwndSource`。主屏顶部中央放置 88 × 24 DIP 的时钟，显示低电量提醒时加宽至 144 DIP。透明窗口按注册组件总宽度预留回弹空间。日常面板避让只计算正式组件的预留宽度。鼠标避让使用当前可见宽度。仅在启用鼠标避让且未因全屏隐藏时每 50 毫秒检查指针与可见轮廓的屏幕矩形，离开 500 毫秒后恢复。停用或退出时释放窗口和定时器。
+- [刘海动画](src/WindowsTopBar/ClockSpring.cs)按经过时间计算阻尼弹簧的位置与速度，反向切换时从当前状态继续。仅在过渡期间订阅 `CompositionTarget.Rendering`，由 [NotchLayout](src/WindowsTopBar/NotchLayout.cs) 统一计算左右组件位置、时钟位移和刘海宽度，[NotchView](src/WindowsTopBar/NotchView.cs) 更新现有视觉元素。结束、隐藏或关闭时解除订阅。[预览面板](src/WindowsTopBar/ClockPreviewWindow.xaml)临时启用左侧星星和模拟电量，主窗口继续跟踪真实电量，恢复时使用最新快照。详见[刘海组件接入](docs/design/notch-components.md)。
 - [全屏检测](src/WindowsTopBar/FloatingWindow.Fullscreen.cs)复用前台切换事件，按前台窗口线程订阅 `EVENT_OBJECT_LOCATIONCHANGE`，通过调度器合并通知，复用 2 秒刷新补查。两个组件均不需要全屏检测或退出时释放位置事件钩子。返回前台全屏所在显示器，分别与悬浮窗所在屏和主屏比较。检测使用前台客户区与整屏物理坐标，排除桌面、任务栏、最小化和被系统隐藏的窗口。工作区等于整屏时优先保留普通最大化窗口。查询失败时保持显示。
 - 全屏隐藏与展开状态独立。隐藏前关闭菜单并释放阴影层，保留主窗口句柄、使用计时及聊天监听。恢复时通过 `ShowActivated="False"` 显示主窗口，按当前工作区重新布局并恢复阴影。
 - `DockPanel` 将可选的 54 DIP 电量区域、主图标和 22 DIP 的三角放在同一端。功能区按快捷启动、固定项目、应用、系统状态和日期或时间的顺序横排。左右换向仅更改停靠端和三角朝向。窗口底色、圆角裁剪及阴影范围随整个组件变化。

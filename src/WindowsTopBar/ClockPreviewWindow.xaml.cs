@@ -3,11 +3,13 @@ using System.Windows.Input;
 
 namespace WindowsTopBar;
 
+internal enum NotchPreview { Real, Empty, Left, Right, Both }
+
 public partial class ClockPreviewWindow : Window
 {
     private CancellationTokenSource? _playback;
     private double _speed;
-    internal event Action<bool?>? PreviewChanged;
+    internal event Action<NotchPreview>? PreviewChanged;
 
     public ClockPreviewWindow() => InitializeComponent();
 
@@ -17,37 +19,59 @@ public partial class ClockPreviewWindow : Window
         Speed.Text = "动画速度  " + MainWindow.SpeedLabel(speed);
     }
 
-    private void SetState(bool? expanded)
+    private void SetState(NotchPreview state)
     {
-        State.Text = expanded switch { true => "模拟低电量 17%", false => "模拟正常电量", null => "真实电量" };
-        PreviewChanged?.Invoke(expanded);
+        State.Text = state switch
+        {
+            NotchPreview.Left => "左侧提示",
+            NotchPreview.Right => "模拟低电量 17%",
+            NotchPreview.Both => "左右同时显示",
+            NotchPreview.Empty => "仅显示时钟",
+            _ => "真实状态"
+        };
+        PreviewChanged?.Invoke(state);
     }
 
-    private void SelectState(bool? expanded)
+    private void SelectState(NotchPreview state)
     {
         _playback?.Cancel();
-        SetState(expanded);
+        SetState(state);
     }
 
-    private void Expand_Click(object sender, RoutedEventArgs e) => SelectState(true);
-    private void Collapse_Click(object sender, RoutedEventArgs e) => SelectState(false);
-    private void Restore_Click(object sender, RoutedEventArgs e) => SelectState(null);
+    private void Left_Click(object sender, RoutedEventArgs e) => SelectState(NotchPreview.Left);
+    private void Right_Click(object sender, RoutedEventArgs e) => SelectState(NotchPreview.Right);
+    private void Both_Click(object sender, RoutedEventArgs e) => SelectState(NotchPreview.Both);
+    private void Collapse_Click(object sender, RoutedEventArgs e) => SelectState(NotchPreview.Empty);
+    private void Restore_Click(object sender, RoutedEventArgs e) => SelectState(NotchPreview.Real);
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
+    private async void Play_Click(object sender, RoutedEventArgs e) => await PlayAsync(false);
+    private async void Sequence_Click(object sender, RoutedEventArgs e) => await PlayAsync(true);
 
-    private async void Play_Click(object sender, RoutedEventArgs e)
+    private async Task PlayAsync(bool sequence)
     {
         _playback?.Cancel();
         using var playback = new CancellationTokenSource();
         _playback = playback;
         try
         {
-            SetState(false);
+            SetState(NotchPreview.Empty);
             await Task.Delay(150 + Duration(false), playback.Token);
-            SetState(true);
-            await Task.Delay(2000 + Duration(true), playback.Token);
-            SetState(false);
+            if (sequence)
+            {
+                foreach (var state in new[] { NotchPreview.Left, NotchPreview.Both, NotchPreview.Right, NotchPreview.Left })
+                {
+                    SetState(state);
+                    await Task.Delay(450 + Duration(true), playback.Token);
+                }
+            }
+            else
+            {
+                SetState(NotchPreview.Both);
+                await Task.Delay(2000 + Duration(true), playback.Token);
+            }
+            SetState(NotchPreview.Empty);
             await Task.Delay(400 + Duration(false), playback.Token);
-            SetState(null);
+            SetState(NotchPreview.Real);
         }
         catch (OperationCanceledException) when (playback.IsCancellationRequested) { }
         finally
