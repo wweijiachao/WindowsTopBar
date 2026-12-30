@@ -322,6 +322,7 @@ public partial class MainWindow : Window
         var battery = SystemStatus.ReadBattery();
         var warning = battery.Warning(_settings.LowBatteryReminderEnabled,
             _settings.LowBatteryThreshold, _settings.CriticalBatteryThreshold);
+        _floatingWindow?.SetClockBattery(battery.Percentage, warning);
         if (_batteryWarning != warning)
         {
             _batteryWarning = warning;

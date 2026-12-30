@@ -82,12 +82,14 @@ for (var x = -1920; x <= -72; x += 19)
 
 var floating = assembly.GetType("WindowsTopBar.FloatingWindow", true)!;
 var clockLeft = floating.GetMethod("ClockLeft", BindingFlags.NonPublic | BindingFlags.Static)!;
-int ClockX(int x, int y, int width) => (int)clockLeft.Invoke(null,
-    [1000, 88, 24, 6, Activator.CreateInstance(layout, x, y, width, 36, false, 0, false)])!;
+int ClockX(int x, int y, int width, int clockWidth = 88) => (int)clockLeft.Invoke(null,
+    [1000, clockWidth, 24, 6, Activator.CreateInstance(layout, x, y, width, 36, false, 0, false)])!;
 Check(ClockX(482, 30, 36) == 456, "Clock above default hub");
 Check(ClockX(482, 0, 36) == 388, "Clock avoids saved hub");
 Check(ClockX(100, 0, 400) == 506, "Clock avoids expanded panel");
 Check(ClockX(-500, 0, 490) == 456, "Secondary monitor cannot displace clock");
+Check(ClockX(482, 30, 36, 144) == 428, "Battery clock stays centered above default hub");
+Check(ClockX(430, 0, 25, 144) == 461, "Battery clock avoids an overlap outside its normal width");
 var restore = floating.GetMethod("ClockRestoreTime", BindingFlags.NonPublic | BindingFlags.Static)!;
 long? Tick(long? previous, bool near, long now) => (long?)restore.Invoke(null, [previous, near, now]);
 Check(Tick(null, false, 0) is null, "Initially visible");

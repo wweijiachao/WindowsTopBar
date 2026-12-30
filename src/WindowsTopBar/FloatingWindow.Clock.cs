@@ -1,8 +1,11 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace WindowsTopBar;
@@ -10,6 +13,7 @@ namespace WindowsTopBar;
 internal sealed partial class FloatingWindow
 {
     private const int ClockWidth = 88;
+    private const int ClockBatteryWidth = 144;
     private const int ClockHeight = 24;
     private const int ClockGap = 6;
     private const uint SwpHideWindow = 0x0080;
@@ -24,6 +28,24 @@ internal sealed partial class FloatingWindow
     private bool _clockFullscreen;
     private bool _clockVisible;
     private long? _restoreAt;
+    private static readonly Brush ClockLowBatteryBrush = ClockWarningBrush(255, 180, 84);
+    private static readonly Brush ClockCriticalBatteryBrush = ClockWarningBrush(255, 122, 122);
+    private ClockFace _clockFace = new("", null, BatteryWarning.None);
+
+    private sealed record ClockFace(string Time, int? BatteryPercentage, BatteryWarning Warning)
+    {
+        public bool HasBatteryWarning => BatteryPercentage.HasValue && Warning != BatteryWarning.None;
+        public string BatteryText => BatteryPercentage?.ToString(CultureInfo.InvariantCulture) + "%";
+        public double BatteryFillWidth => BatteryPercentage.GetValueOrDefault() * 0.145;
+        public Brush BatteryBrush => Warning == BatteryWarning.Critical ? ClockCriticalBatteryBrush : ClockLowBatteryBrush;
+    }
+
+    private static Brush ClockWarningBrush(byte red, byte green, byte blue)
+    {
+        var brush = new SolidColorBrush(Color.FromRgb(red, green, blue));
+        brush.Freeze();
+        return brush;
+    }
 
     public void ConfigureClock(DataTemplate? template, bool hideNearPointer)
     {
@@ -46,7 +68,7 @@ internal sealed partial class FloatingWindow
                 ExtendedWindowStyle = WsExToolWindow | WsExNoActivate | WsExTransparent | WsExTopmost,
                 UsesPerPixelOpacity = true
             });
-            _clockSource.RootVisual = (FrameworkElement)template.LoadContent();
+            _clockSource.RootVisual = CreateClockPresenter(template, _clockFace);
             _pointerTimer.Tick += CheckClockPointer;
         }
         catch (Exception error) when (error is Win32Exception or InvalidOperationException or COMException)
@@ -69,7 +91,26 @@ internal sealed partial class FloatingWindow
 
     public void SetClockText(string text)
     {
-        if (_clockSource?.RootVisual is FrameworkElement face) face.DataContext = text;
+        _clockFace = _clockFace with { Time = text };
+        UpdateClockFace();
+    }
+
+    public void SetClockBattery(int? percentage, BatteryWarning warning)
+    {
+        // The clock has no battery content outside a warning.
+        if (warning == BatteryWarning.None) percentage = null;
+        if (_clockFace.BatteryPercentage == percentage && _clockFace.Warning == warning) return;
+        _clockFace = _clockFace with { BatteryPercentage = percentage, Warning = warning };
+        UpdateClockFace();
+    }
+
+    // LoadContent alone creates the visual tree without attaching the template triggers.
+    private static ContentPresenter CreateClockPresenter(DataTemplate template, ClockFace face) =>
+        new() { ContentTemplate = template, Content = face };
+
+    private void UpdateClockFace()
+    {
+        if (_clockSource?.RootVisual is ContentPresenter presenter) presenter.Content = _clockFace;
     }
 
     private void PositionClock(FloatingLayout panel)
@@ -85,7 +126,7 @@ internal sealed partial class FloatingWindow
         }
 
         var screen = info.Monitor;
-        var width = (int)Math.Round(ClockWidth * dpi / 96d);
+        var width = (int)Math.Round((_clockFace.HasBatteryWarning ? ClockBatteryWidth : ClockWidth) * dpi / 96d);
         var height = (int)Math.Round(ClockHeight * dpi / 96d);
         _clockMargin = (int)Math.Round(ClockGap * dpi / 96d);
         var x = ClockLeft(screen.Right, width, height, _clockMargin, panel);

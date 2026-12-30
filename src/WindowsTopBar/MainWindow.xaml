@@ -30,12 +30,33 @@
         </Style>
         <DataTemplate x:Key="TopClockTemplate">
             <Grid IsHitTestVisible="False">
-                <Path Fill="#202020" Stretch="Fill"
+                <Path x:Name="NotchShape" Fill="#202020" Stretch="Fill"
                       Data="M0,0 H88 Q80,0 80,8 V13 Q80,24 69,24 H19 Q8,24 8,13 V8 Q8,0 0,0 Z" />
-                <TextBlock Text="{Binding}" FontFamily="Consolas" FontSize="14" FontWeight="Bold"
-                           Typography.NumeralAlignment="Tabular" Foreground="#D4D4D4"
-                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Time}" FontFamily="Consolas" FontSize="14" FontWeight="Bold"
+                               Typography.NumeralAlignment="Tabular" Foreground="#D4D4D4" VerticalAlignment="Center" />
+                    <StackPanel x:Name="NotchBattery" Orientation="Horizontal" Margin="10,0,0,0"
+                                Visibility="Collapsed" TextElement.Foreground="{Binding BatteryBrush}"
+                                TextElement.FontSize="12" TextElement.FontWeight="SemiBold">
+                        <Canvas Width="23" Height="15" VerticalAlignment="Center">
+                            <Rectangle Width="19" Height="11" Canvas.Left="1" Canvas.Top="2"
+                                       RadiusX="2.5" RadiusY="2.5" StrokeThickness="1.4" Stroke="{Binding BatteryBrush}" />
+                            <Rectangle Width="1.7" Height="4.5" Canvas.Left="20.5" Canvas.Top="5.25"
+                                       RadiusX="0.75" RadiusY="0.75" Fill="{Binding BatteryBrush}" />
+                            <Rectangle Width="{Binding BatteryFillWidth}" Height="6.5" Canvas.Left="3.25" Canvas.Top="4.25"
+                                       RadiusX="1" RadiusY="1" Fill="{Binding BatteryBrush}" />
+                        </Canvas>
+                        <TextBlock Text="{Binding BatteryText}" Margin="4,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                </StackPanel>
             </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding HasBatteryWarning}" Value="True">
+                    <Setter TargetName="NotchBattery" Property="Visibility" Value="Visible" />
+                    <Setter TargetName="NotchShape" Property="Data"
+                            Value="M0,0 H144 Q136,0 136,8 V13 Q136,24 125,24 H19 Q8,24 8,13 V8 Q8,0 0,0 Z" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
         </DataTemplate>
         <DataTemplate x:Key="ShadowTemplate">
             <!-- Blur the silhouette itself so clipping cannot expose a sharp black edge. -->

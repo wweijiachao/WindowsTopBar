@@ -204,7 +204,7 @@ internal sealed partial class FloatingWindow : IDisposable
         if (_clockSource is not null && desired is null && IsPrimary(monitor))
             top = Math.Max(top, info.Monitor.Top + (int)Math.Ceiling((ClockHeight + ClockGap) * dpi / 96d));
         var target = FloatingLayout.Calculate(desired, area.Left, top, area.Right, area.Bottom,
-            dpi, showToggle, expanded, contentWidth, pinCount, hasBattery, batteryWarning);
+            dpi, showToggle, expanded, contentWidth, pinCount, hasBattery, batteryWarning && _clockSource is null);
         if ((target.X != current.Left || target.Y != current.Top ||
             target.Width != current.Right - current.Left || target.Height != current.Bottom - current.Top) &&
             !SetWindowPos(_handle, 0, target.X, target.Y, target.Width, target.Height, SwpNoActivate | SwpNoZOrder))
