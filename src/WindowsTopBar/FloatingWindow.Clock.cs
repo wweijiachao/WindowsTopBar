@@ -29,6 +29,9 @@ internal sealed partial class FloatingWindow
     private bool _clockFullscreen;
     private bool _clockVisible;
     private readonly NotchReveal _reveal = new();
+    private readonly NotchSlide _slide = new();
+    private int _slideInset;
+    private int _slideRight;
     private long? _restoreAt;
     private double _speed = 1;
     private double _bounce = 0.25;
@@ -112,6 +115,16 @@ internal sealed partial class FloatingWindow
     private void RenderClock(object? sender, EventArgs e)
     {
         var now = ClockSeconds();
+        if (_slide.Animating)
+        {
+            _slide.Advance(now);
+            PositionSlideFrame();
+        }
+        if (!_notch.Animating && !_reveal.Animating)
+        {
+            UpdateClockRendering();
+            return;
+        }
         _notch.Advance(now, _bounce);
         _reveal.Advance(now);
         UpdateClockFrame();
@@ -122,6 +135,7 @@ internal sealed partial class FloatingWindow
         if (!_animating) return;
         _notch.Finish();
         _reveal.Finish();
+        FinishSlide();
         UpdateClockFrame();
     }
 
@@ -132,7 +146,13 @@ internal sealed partial class FloatingWindow
         _notchView?.Update(_notch, _clockText);
         _notchView?.SetReveal(_reveal.Position);
         ShowClock(visible);
-        var active = _notch.Animating || _reveal.Animating;
+        if (!visible) FinishSlide();
+        UpdateClockRendering();
+    }
+
+    private void UpdateClockRendering()
+    {
+        var active = _notch.Animating || _reveal.Animating || _slide.Animating;
         if (_animating == active) return;
         if (active) CompositionTarget.Rendering += RenderClock;
         else CompositionTarget.Rendering -= RenderClock;
@@ -166,21 +186,65 @@ internal sealed partial class FloatingWindow
             left = AvoidTopmost(screen, height, collisionWidth, left, scan);
         var x = left - (width - collisionWidth) / 2;
         var hostHeight = (int)Math.Ceiling(ClockHostHeight * _scale);
-        if (scan && _clockBounds == new Rect(x, screen.Top, x + width, screen.Top + height)) return;
-        if (!SetWindowPos(_clockSource.Handle, 0, x, screen.Top, width, hostHeight, SwpNoActivate | SwpNoZOrder))
+        var initial = _clockBounds == default;
+        var canSlide = !initial && _avoidance is not null && _clockVisible && !_clockFullscreen &&
+            _clockBounds.Right - _clockBounds.Left == width && _clockBounds.Bottom == height &&
+            _slideRight == screen.Right;
+        _slideRight = screen.Right;
+        _slideInset = (int)Math.Floor((width - _notch.TargetWidth * _scale) / 2);
+        var clearance = canSlide && (_slide.Animating || _avoidance!.Move != ClockMove.None)
+            ? SlideClearance(x + _slideInset, x + width - _slideInset, height) : 0;
+        _slide.Set(x, _avoidance?.Move ?? ClockMove.None, ClockSeconds(), canSlide ? _speed : 0, _bounce, clearance);
+        UpdateClockRendering();
+        if (!_slide.Animating && (!scan || _clockBounds != new Rect(x, screen.Top, x + width, screen.Top + height)) &&
+            !PlaceClockHost(x, width, height, hostHeight)) return;
+        if (!scan || initial) UpdateClockVisibility(initial);
+    }
+
+    private int SlideClearance(int left, int right, int height)
+    {
+        var limit = Math.Min((int)Math.Round(6 * _scale), Math.Min(left, _slideRight - right));
+        void Restrict(int start, int end) => limit = Math.Min(limit, Math.Max(left - end, start - right));
+        foreach (var w in _occupied) Restrict(w.Left, w.Right);
+        if (_clockPanel.Y < height && _clockPanel.Y + _clockPanel.Height > 0)
+            Restrict(_clockPanel.X, _clockPanel.X + _clockPanel.Width);
+        return Math.Max(0, limit);
+    }
+
+    private void FinishSlide()
+    {
+        if (!_slide.Animating) return;
+        _slide.Finish();
+        PositionSlideFrame();
+    }
+
+    private void PositionSlideFrame()
+    {
+        var width = _clockBounds.Right - _clockBounds.Left;
+        var x = Math.Clamp((int)Math.Round(_slide.Position), -_slideInset,
+            Math.Max(-_slideInset, _slideRight - width + _slideInset));
+        if (x == _clockBounds.Left && _slide.Animating) return;
+        if (!PlaceClockHost(x, width, _clockBounds.Bottom, 0)) _slide.Finish();
+    }
+
+    private bool PlaceClockHost(int x, int width, int height, int hostHeight)
+    {
+        if (_clockSource is null) return false;
+        var flags = SwpNoActivate | SwpNoZOrder;
+        if (hostHeight == 0) flags |= SwpNoSize;
+        if (!SetWindowPos(_clockSource.Handle, 0, x, 0, width, hostHeight, flags))
         {
             _clockLog?.Write($"SetWindowPos failed hostX={x} error={Marshal.GetLastPInvokeError()}");
             Trace.TraceWarning("Could not position the top clock.");
-            return;
+            return false;
         }
-        var initial = _clockBounds == default;
-        if (_clockLog is not null && (initial || x != _clockBounds.Left))
+        if (_clockLog is not null && !_slide.Animating && (hostHeight == 0 || x != _clockBounds.Left || _clockBounds == default))
         {
             var actual = GetWindowRect(_clockSource.Handle, out var rect) ? rect.Left.ToString() : "unknown";
             _clockLog.Write($"SetWindowPos succeeded hostX={x} actualHostX={actual}");
         }
-        _clockBounds = new Rect(x, screen.Top, x + width, screen.Top + height);
-        UpdateClockVisibility(initial);
+        _clockBounds = new Rect(x, 0, x + width, height);
+        return true;
     }
 
     // The primary display starts at (0, 0). Respect a saved panel position across the center.

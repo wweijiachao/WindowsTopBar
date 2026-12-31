@@ -11,6 +11,7 @@
 | `NotchView.cs` | 加载一次模板，复用组件容器，更新轮廓、透明度和位移 |
 | `NotchBattery.cs` | 电池状态、数字、填充宽度和三位数位置修正 |
 | `ClockSpring.cs` | 按时间采样弹簧曲线和透明度 |
+| `NotchSlide.cs` | 在已确认的避让目标之间移动刘海，限制横向回弹 |
 | `MainWindow.ClockPreview.cs` | 将预览选择传给刘海，恢复最新的真实提醒 |
 
 ## 刘海配色
@@ -27,12 +28,12 @@
 
 ## 动画和验证
 
-各组件独立进出，反向时继承采样位置和速度。退场期间保留原内容，结束后释放。统一使用顶部时钟速度和回弹设置。组件的水平运动和鼠标避让的垂直运动共用逐帧回调。两者都稳定后解除订阅。鼠标避让依据目标布局的静止矩形，收回完成后隐藏原生窗口。恢复时由 `NotchReveal` 驱动弹出，`NotchView` 只拉伸背景，时钟和组件同步平移。全屏切换立即生效。
+各组件独立进出，反向时继承采样位置和速度。退场期间保留原内容，结束后释放。统一使用顶部时钟速度和回弹设置。组件伸缩、鼠标避让与置顶窗口避让共用逐帧回调，全部稳定后解除订阅。横移只改变宿主窗口的位置，组件内部坐标不变。鼠标避让依据宿主当前位置和目标布局宽度，收回完成后隐藏原生窗口。恢复时由 `NotchReveal` 驱动弹出，`NotchView` 只拉伸背景，时钟和组件同步平移。全屏切换立即生效。
 
 在仓库根目录构建后，运行以下内存模板检查。该检查加载 XAML 并使用模拟数据，不打开窗口。
 
 ```powershell
-dotnet run --file tests/ClockTemplateChecks.cs -- artifacts/main/bin/WindowsTopBar/release/WindowsTopBar.dll
+dotnet run --artifacts-path artifacts/verification/ClockTemplateChecks --file tests/ClockTemplateChecks.cs -- artifacts/main/bin/WindowsTopBar/release/WindowsTopBar.dll
 ```
 
 新增组件时覆盖同侧排序、双侧进出、动画中断、更新内容和最长文本的边缘距离。再由用户从「顶部时钟 → 预览刘海动画」确认实际缩放比例、弹性、鼠标穿透及关闭后的恢复效果。

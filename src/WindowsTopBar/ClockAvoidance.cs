@@ -7,10 +7,12 @@ internal sealed class ClockAvoidance
     private int? _returnTarget;
     public long? Deadline { get; private set; }
     public string Decision { get; private set; } = "home";
+    public ClockMove Move { get; private set; }
 
     public int Place(int screen, int width, int home, int gap, (int Left, int Right)? panel,
         IReadOnlyList<(int Left, int Right)> windows, long now)
     {
+        Move = ClockMove.None;
         var center = (screen - width) / 2;
         var current = _offset is int offset ? center + offset : home;
         bool Fits(int x) => x >= 0 && x + width <= screen &&
@@ -56,6 +58,7 @@ internal sealed class ClockAvoidance
         Deadline = null;
 
         Decision = x == home ? "return" : blocked ? "avoid" : "inward";
+        Move = x == home ? ClockMove.Return : blocked ? ClockMove.Avoid : ClockMove.Inward;
         _offset = x == home ? null : x - center;
         return x;
     }

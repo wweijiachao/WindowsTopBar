@@ -102,6 +102,7 @@ Check(ClockX(430, 0, 25, 144) == 461, "Battery clock avoids an overlap outside i
 var avoidance = assembly.GetType("WindowsTopBar.ClockAvoidance", true)!;
 var watch = Activator.CreateInstance(avoidance)!;
 string Decision() => (string)avoidance.GetProperty("Decision")!.GetValue(watch)!;
+string Motion() => avoidance.GetProperty("Move")!.GetValue(watch)!.ToString()!;
 int Avoid(long now, (int, int)[] windows, int width = 100, (int, int)? panel = null, int? home = null) =>
     (int)avoidance.GetMethod("Place")!.Invoke(watch, [1000, width, home ?? (1000 - width) / 2, 8, panel, windows, now])!;
 Check(Avoid(0, [(400, 600)]) == 450 && Avoid(199, []) == 450, "Ignore a brief obstruction");
@@ -132,14 +133,17 @@ int Pins(long now, params (int, int)[] windows) =>
     (int)avoidance.GetMethod("Place")!.Invoke(watch, [3120, 176, 1472, 16, null, windows, now])!;
 var middle = (1190, 1980);
 Check(Pins(0, (100, 1400), middle, (1800, 2837)) == 1472 &&
-    Pins(200, (100, 1400), middle, (1800, 2837)) == 2853, "Three pins force the clock to the right edge");
+    Pins(200, (100, 1400), middle, (1800, 2837)) == 2853 && Motion() == "Avoid",
+    "Three pins force the clock to the right edge");
 Check(Pins(300, middle, (1800, 2837)) == 2853 && Decision() == "stay-home-blocked",
     "Removing the opposite pin must not flip the clock");
 Check(Pins(400, middle) == 2853 && Pins(899, middle) == 2853 &&
-    Pins(900, middle) == 1996 && Decision() == "inward", "Move beside the remaining pin after 500 ms");
-Check(Pins(1000, middle) == 1996 && avoidance.GetProperty("Deadline")!.GetValue(watch) is null,
+    Pins(900, middle) == 1996 && Decision() == "inward" && Motion() == "Inward",
+    "Move beside the remaining pin after 500 ms");
+Check(Pins(1000, middle) == 1996 && Motion() == "None" && avoidance.GetProperty("Deadline")!.GetValue(watch) is null,
     "Remain on the right without scheduling further moves");
-Check(Pins(1100) == 1996 && Pins(1600) == 1472, "Return to center when the final pin leaves");
+Check(Pins(1100) == 1996 && Pins(1600) == 1472 && Motion() == "Return",
+    "Return to center when the final pin leaves");
 
 watch = Activator.CreateInstance(avoidance)!;
 Check(Avoid(0, [(300, 720)]) == 450 && Avoid(200, [(300, 720)]) == 192, "Start on left");
@@ -148,6 +152,41 @@ Check(Avoid(300, [(350, 720)]) == 192 && Avoid(790, [(380, 720)]) == 192 &&
     "Changing the inward destination resets the stability delay");
 Check(Avoid(1300, [(400, 720)]) == 272 && Avoid(1400, [(260, 800)]) == 272 &&
     Avoid(1600, [(260, 800)]) == 152, "New obstruction overrides a pending inward move after 200 ms");
+
+var slideType = assembly.GetType("WindowsTopBar.NotchSlide", true)!;
+var motionType = assembly.GetType("WindowsTopBar.ClockMove", true)!;
+var slide = Activator.CreateInstance(slideType)!;
+void Slide(int x, string move, double at, double speed = 1, double bounce = 0.25, double limit = 6) =>
+    slideType.GetMethod("Set")!.Invoke(slide, [x, Enum.Parse(motionType, move), at, speed, bounce, limit]);
+double SampleSlide(double at)
+{
+    slideType.GetMethod("Advance")!.Invoke(slide, [at]);
+    return (double)slideType.GetProperty("Position")!.GetValue(slide)!;
+}
+bool Sliding() => (bool)slideType.GetProperty("Animating")!.GetValue(slide)!;
+Slide(1472, "None", 0);
+Slide(2853, "Avoid", 0);
+Check(SampleSlide(0.05) is > 1472 and < 2853, "Avoidance starts smoothly");
+Slide(2853, "None", 0.05);
+Check(SampleSlide(0.249) <= 2853 && Sliding() && SampleSlide(0.25) == 2853 && !Sliding(),
+    "Repeated geometry scan must not restart avoidance");
+Slide(1996, "Inward", 1, limit: 3);
+var minimum = 2853d;
+for (var ms = 0; ms < 320; ms++) minimum = Math.Min(minimum, SampleSlide(1 + ms / 1000d));
+Check(minimum is >= 1993 and < 1996 && SampleSlide(1.321) == 1996 && !Sliding(), "Bounded inward bounce");
+Slide(1472, "Return", 2, speed: 0.5, bounce: 0.4, limit: 0);
+for (var ms = 0; ms < 760; ms++)
+    Check(SampleSlide(2 + ms / 1000d) >= 1472 && Sliding(), "Do not cross an adjacent window");
+Check(SampleSlide(2.761) == 1472 && !Sliding(), "Slow return finishes");
+Slide(2500, "Avoid", 3);
+var mid = SampleSlide(3.04);
+Slide(800, "Return", 3.04);
+Check(Math.Abs(SampleSlide(3.04) - mid) < 0.001 && SampleSlide(3.0401) > mid &&
+    SampleSlide(3.421) == 800 && !Sliding(), "Reversal carries position and velocity and settles exactly");
+Slide(1800, "Return", 4, bounce: 0);
+Check(SampleSlide(4.26) <= 1800, "Zero bounce");
+Slide(400, "Avoid", 4.26, speed: 0);
+Check(SampleSlide(4.26) == 400 && !Sliding(), "Disabled animation snaps to the destination");
 
 var restore = floating.GetMethod("ClockRestoreTime", BindingFlags.NonPublic | BindingFlags.Static)!;
 long? Tick(long? previous, bool near, long now) => (long?)restore.Invoke(null, [previous, near, now]);
