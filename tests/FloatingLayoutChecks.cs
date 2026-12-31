@@ -108,8 +108,8 @@ Check(Avoid(0, [(400, 600)]) == 450 && Avoid(199, []) == 450, "Ignore a brief ob
 Check(Avoid(200, [(390, 590)]) == 450 && Decision() == "confirm-obstruction" &&
     Avoid(399, [(400, 600)]) == 450 && Avoid(400, [(400, 600)]) == 292 && Decision() == "avoid",
     "Continuous drag, 200 ms confirmation and left tie");
-Check(Avoid(500, [(420, 550)]) == 292 && Decision() == "stay-home-blocked",
-    "Stay put while clear even when the other side becomes closer");
+Check(Avoid(500, [(420, 550)]) == 292 && Decision() == "wait-inward",
+    "Do not follow a moving edge immediately");
 Check(Avoid(550, [(420, 550)], 140) == 272, "Widen without moving the time container center");
 Check(Avoid(600, []) == 292 && Decision() == "wait-return" && Avoid(1099, [(420, 550)]) == 292 &&
     Avoid(1100, []) == 292 && Avoid(1599, []) == 292 && Avoid(1600, []) == 450 && Decision() == "return",
@@ -125,6 +125,29 @@ Check(Avoid(2400, [], panel: (300, 500), home: 500) == 658 &&
     Avoid(2900, [], panel: (300, 500), home: 500) == 500, "Return to panel-safe home");
 Check(Avoid(3000, [(0, 450), (550, 1000)]) == 450 &&
     avoidance.GetProperty("Deadline")!.GetValue(watch) is null, "Adjacent windows do not trigger a move");
+
+// Three overlapping pins on a 3120 px display. Keep the right side even though the left is slightly closer.
+watch = Activator.CreateInstance(avoidance)!;
+int Pins(long now, params (int, int)[] windows) =>
+    (int)avoidance.GetMethod("Place")!.Invoke(watch, [3120, 176, 1472, 16, null, windows, now])!;
+var middle = (1190, 1980);
+Check(Pins(0, (100, 1400), middle, (1800, 2837)) == 1472 &&
+    Pins(200, (100, 1400), middle, (1800, 2837)) == 2853, "Three pins force the clock to the right edge");
+Check(Pins(300, middle, (1800, 2837)) == 2853 && Decision() == "stay-home-blocked",
+    "Removing the opposite pin must not flip the clock");
+Check(Pins(400, middle) == 2853 && Pins(899, middle) == 2853 &&
+    Pins(900, middle) == 1996 && Decision() == "inward", "Move beside the remaining pin after 500 ms");
+Check(Pins(1000, middle) == 1996 && avoidance.GetProperty("Deadline")!.GetValue(watch) is null,
+    "Remain on the right without scheduling further moves");
+Check(Pins(1100) == 1996 && Pins(1600) == 1472, "Return to center when the final pin leaves");
+
+watch = Activator.CreateInstance(avoidance)!;
+Check(Avoid(0, [(300, 720)]) == 450 && Avoid(200, [(300, 720)]) == 192, "Start on left");
+Check(Avoid(300, [(350, 720)]) == 192 && Avoid(790, [(380, 720)]) == 192 &&
+    Avoid(800, [(380, 720)]) == 192 && Avoid(1290, [(380, 720)]) == 272,
+    "Changing the inward destination resets the stability delay");
+Check(Avoid(1300, [(400, 720)]) == 272 && Avoid(1400, [(260, 800)]) == 272 &&
+    Avoid(1600, [(260, 800)]) == 152, "New obstruction overrides a pending inward move after 200 ms");
 
 var restore = floating.GetMethod("ClockRestoreTime", BindingFlags.NonPublic | BindingFlags.Static)!;
 long? Tick(long? previous, bool near, long now) => (long?)restore.Invoke(null, [previous, near, now]);

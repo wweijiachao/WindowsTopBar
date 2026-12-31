@@ -4,7 +4,7 @@ namespace WindowsTopBar;
 internal sealed class ClockAvoidance
 {
     private int? _offset;
-    private bool _returning;
+    private int? _returnTarget;
     public long? Deadline { get; private set; }
     public string Decision { get; private set; } = "home";
 
@@ -25,44 +25,43 @@ internal sealed class ClockAvoidance
             current = home;
         }
         var blocked = Blocked(current);
-        var returning = current != home && !Blocked(home);
-        if (!blocked && !returning)
+        if (!blocked && current == home)
         {
             Deadline = null;
-            Decision = current == home ? "home" : "stay-home-blocked";
-            if (current == home) _offset = null;
+            Decision = "home";
+            _offset = null;
             return current;
         }
-        var next = returning ? home : NearestFree(screen, width, gap, panel, windows);
+        var next = current != home && !Blocked(home) ? home :
+            NearestFree(screen, width, gap, panel, windows, blocked ? null : current);
         if (next is not int x)
         {
-            // No room: wait for a window change rather than polling every 200 ms.
-            Decision = "no-room";
+            Decision = blocked ? "no-room" : "stay-home-blocked";
             Deadline = null;
             return current;
         }
 
-        // Confirm the condition, not a specific destination that changes on every drag frame.
-        var restore = returning && !blocked;
-        if (Deadline is null || restore != _returning)
+        // A moving obstruction still needs prompt avoidance. Only follow a retreating edge once stable.
+        int? returnTarget = blocked ? null : x;
+        if (Deadline is null || returnTarget != _returnTarget)
         {
-            _returning = restore;
-            Deadline = now + (restore ? 500 : 200);
+            _returnTarget = returnTarget;
+            Deadline = now + (blocked ? 200 : 500);
         }
         if (now < Deadline)
         {
-            Decision = restore ? "wait-return" : "confirm-obstruction";
+            Decision = blocked ? "confirm-obstruction" : x == home ? "wait-return" : "wait-inward";
             return current;
         }
         Deadline = null;
 
-        Decision = x == home ? "return" : "avoid";
+        Decision = x == home ? "return" : blocked ? "avoid" : "inward";
         _offset = x == home ? null : x - center;
         return x;
     }
 
     private static int? NearestFree(int screen, int width, int gap, (int Left, int Right)? panel,
-        IReadOnlyList<(int Left, int Right)> windows)
+        IReadOnlyList<(int Left, int Right)> windows, int? inwardFrom)
     {
         var center = (screen - width) / 2;
         var occupied = windows.Select(w => (Left: w.Left - gap, Right: w.Right + gap)).ToList();
@@ -74,6 +73,10 @@ internal sealed class ClockAvoidance
         {
             if (end - start < width) return;
             var x = Math.Clamp(center, start, end - width);
+            // While safe, approach the center without crossing it or drifting farther away.
+            if (inwardFrom is int from && (from < center
+                ? x <= from || x > center
+                : x >= from || x < center)) return;
             // Gaps are visited left to right, so an exact tie keeps the left one.
             if (best is null || Math.Abs(x - center) < Math.Abs(best.Value - center)) best = x;
         }
