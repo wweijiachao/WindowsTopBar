@@ -43,7 +43,7 @@ internal sealed partial class FloatingWindow
         _bounce = bounce;
     }
 
-    public void ConfigureClock(DataTemplate? template, bool hideNearPointer)
+    public void ConfigureClock(DataTemplate? template, bool hideNearPointer, bool avoidTopmost)
     {
         if (template is null)
         {
@@ -52,6 +52,8 @@ internal sealed partial class FloatingWindow
         }
 
         _hideNearPointer = hideNearPointer;
+        _avoidTopmost = avoidTopmost;
+        if (!avoidTopmost) StopClockWatch();
         if (_clockSource is not null) return;
         try
         {
@@ -78,6 +80,7 @@ internal sealed partial class FloatingWindow
 
     private void RemoveClock()
     {
+        StopClockWatch();
         _reveal.Set(false, 0, 0, 0);
         FinishClockAnimation();
         _pointerTimer.Stop();
@@ -98,7 +101,9 @@ internal sealed partial class FloatingWindow
 
     public void SetNotchContent(string id, object? content)
     {
+        var previousWidth = _notch.TargetWidth;
         if (!_notch.Set(id, content, ClockSeconds(), _reveal.Shown ? _speed : 0, _bounce)) return;
+        if (previousWidth != _notch.TargetWidth && _avoidance is not null) PositionClock(_clockPanel);
         UpdateClockFrame();
     }
 
@@ -134,14 +139,16 @@ internal sealed partial class FloatingWindow
         _animating = active;
     }
 
-    private void PositionClock(FloatingLayout panel)
+    private void PositionClock(FloatingLayout panel, bool scan = false)
     {
         if (_clockSource is null) return;
+        _clockPanel = panel;
         var monitor = MonitorFromPoint(default, MonitorDefaultToPrimary);
         var info = new MonitorInfo { Size = (uint)Marshal.SizeOf<MonitorInfo>() };
         var dpi = GetDpiForWindow(_clockSource.Handle);
         if (monitor == 0 || dpi == 0 || !GetMonitorInfoW(monitor, ref info))
         {
+            _clockLog?.Write("monitor measurement failed");
             Trace.TraceWarning("Could not measure the primary display for the top clock.");
             return;
         }
@@ -154,15 +161,24 @@ internal sealed partial class FloatingWindow
         // A hidden preview slot must not push the real clock away from the saved hub.
         var reservation = _notch.ReservedWidth;
         var collisionWidth = (int)Math.Ceiling(reservation * _scale);
-        var x = ClockLeft(screen.Right, collisionWidth, height, _clockMargin, panel)
-            - (width - collisionWidth) / 2;
+        var left = ClockLeft(screen.Right, collisionWidth, height, _clockMargin, panel);
+        if (_avoidTopmost && !_clockFullscreen)
+            left = AvoidTopmost(screen, height, collisionWidth, left, scan);
+        var x = left - (width - collisionWidth) / 2;
         var hostHeight = (int)Math.Ceiling(ClockHostHeight * _scale);
+        if (scan && _clockBounds == new Rect(x, screen.Top, x + width, screen.Top + height)) return;
         if (!SetWindowPos(_clockSource.Handle, 0, x, screen.Top, width, hostHeight, SwpNoActivate | SwpNoZOrder))
         {
+            _clockLog?.Write($"SetWindowPos failed hostX={x} error={Marshal.GetLastPInvokeError()}");
             Trace.TraceWarning("Could not position the top clock.");
             return;
         }
         var initial = _clockBounds == default;
+        if (_clockLog is not null && (initial || x != _clockBounds.Left))
+        {
+            var actual = GetWindowRect(_clockSource.Handle, out var rect) ? rect.Left.ToString() : "unknown";
+            _clockLog.Write($"SetWindowPos succeeded hostX={x} actualHostX={actual}");
+        }
         _clockBounds = new Rect(x, screen.Top, x + width, screen.Top + height);
         UpdateClockVisibility(initial);
     }
@@ -184,6 +200,8 @@ internal sealed partial class FloatingWindow
     {
         if (_clockFullscreen == hide) return;
         _clockFullscreen = hide;
+        if (hide) StopClockWatch();
+        else if (_avoidTopmost && _clockBounds != default) PositionClock(_clockPanel, scan: true);
         UpdateClockVisibility(immediate: true);
     }
 

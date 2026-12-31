@@ -1161,7 +1161,7 @@ public partial class MainWindow : Window
         DatePanel.Visibility = _settings.TopClockEnabled ? Visibility.Visible : Visibility.Collapsed;
         ClockText.Visibility = _settings.TopClockEnabled ? Visibility.Collapsed : Visibility.Visible;
         _floatingWindow?.ConfigureClock(_settings.TopClockEnabled ? (DataTemplate)FindResource("TopClockTemplate") : null,
-            _settings.TopClockHideNearPointer);
+            _settings.TopClockHideNearPointer, _settings.TopClockAvoidTopmost);
         RefreshClock(this, EventArgs.Empty);
         ApplyLayout();
     }
@@ -1171,6 +1171,7 @@ public partial class MainWindow : Window
         {
             TopClockEnabled = TopClockEnabledItem.IsChecked,
             TopClockHideNearPointer = TopClockHideNearPointerItem.IsChecked,
+            TopClockAvoidTopmost = TopClockAvoidTopmostItem.IsChecked,
             TopClockHideOnFullscreen = TopClockHideOnFullscreenItem.IsChecked
         });
 
@@ -1230,6 +1231,8 @@ public partial class MainWindow : Window
                 ? updated.TopClockEnabled : saved.TopClockEnabled,
             TopClockHideNearPointer = updated.TopClockHideNearPointer != _settings.TopClockHideNearPointer
                 ? updated.TopClockHideNearPointer : saved.TopClockHideNearPointer,
+            TopClockAvoidTopmost = updated.TopClockAvoidTopmost != _settings.TopClockAvoidTopmost
+                ? updated.TopClockAvoidTopmost : saved.TopClockAvoidTopmost,
             TopClockHideOnFullscreen = updated.TopClockHideOnFullscreen != _settings.TopClockHideOnFullscreen
                 ? updated.TopClockHideOnFullscreen : saved.TopClockHideOnFullscreen,
             AutoCollapseEnabled = updated.AutoCollapseEnabled != _settings.AutoCollapseEnabled
@@ -1256,6 +1259,7 @@ public partial class MainWindow : Window
             updated.AutoCollapseDelaySeconds != _settings.AutoCollapseDelaySeconds;
         var clockChanged = updated.TopClockEnabled != _settings.TopClockEnabled ||
             updated.TopClockHideNearPointer != _settings.TopClockHideNearPointer ||
+            updated.TopClockAvoidTopmost != _settings.TopClockAvoidTopmost ||
             updated.TopClockHideOnFullscreen != _settings.TopClockHideOnFullscreen;
         var fullscreenChanged = updated.AutoHideOnFullscreen != _settings.AutoHideOnFullscreen;
         var folderChanged = updated.ShortcutFolder != _settings.ShortcutFolder;
@@ -1300,6 +1304,7 @@ public partial class MainWindow : Window
             item.IsChecked = ReadClockSpeed(item) == _settings.TopClockAnimationSpeed;
         TopClockEnabledItem.IsChecked = _settings.TopClockEnabled;
         TopClockHideNearPointerItem.IsChecked = _settings.TopClockHideNearPointer;
+        TopClockAvoidTopmostItem.IsChecked = _settings.TopClockAvoidTopmost;
         TopClockHideOnFullscreenItem.IsChecked = _settings.TopClockHideOnFullscreen;
         AutoCollapseItem.IsChecked = _settings.AutoCollapseEnabled;
     }

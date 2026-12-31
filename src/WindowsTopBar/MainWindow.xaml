@@ -229,6 +229,7 @@
                             <MenuItem Header="顶部时钟">
                                 <MenuItem x:Name="TopClockEnabledItem" Header="显示顶部时钟" IsCheckable="True" Click="TopClock_Click" />
                                 <MenuItem x:Name="TopClockHideNearPointerItem" Header="鼠标靠近时隐藏" IsCheckable="True" Click="TopClock_Click" />
+                                <MenuItem x:Name="TopClockAvoidTopmostItem" Header="置顶窗口避让" IsCheckable="True" Click="TopClock_Click" />
                                 <MenuItem x:Name="TopClockHideOnFullscreenItem" Header="全屏时隐藏" IsCheckable="True" Click="TopClock_Click" />
                                 <Separator />
                                 <MenuItem x:Name="ClockSpeedMenu" Header="动画速度">

@@ -32,6 +32,7 @@ internal sealed record AppearanceSettings
     public double TopClockAnimationBounce { get; init; } = 0.25;
     public bool TopClockEnabled { get; init; } = true;
     public bool TopClockHideNearPointer { get; init; } = true;
+    public bool TopClockAvoidTopmost { get; init; } = true;
     public bool TopClockHideOnFullscreen { get; init; } = true;
     public bool AutoCollapseEnabled { get; init; } = true;
     public bool LowBatteryReminderEnabled { get; init; } = true;
@@ -153,6 +154,7 @@ internal sealed record AppearanceSettings
                 addedDefaults |= settings.TryAdd(nameof(TopClockAnimationBounce), 0.25);
                 addedDefaults |= settings.TryAdd(nameof(TopClockEnabled), true);
                 addedDefaults |= settings.TryAdd(nameof(TopClockHideNearPointer), true);
+                addedDefaults |= settings.TryAdd(nameof(TopClockAvoidTopmost), true);
                 addedDefaults |= settings.TryAdd(nameof(TopClockHideOnFullscreen), true);
                 addedDefaults |= settings.TryAdd(nameof(AutoCollapseEnabled), true);
                 addedDefaults |= settings.TryAdd(nameof(LowBatteryReminderEnabled), true);

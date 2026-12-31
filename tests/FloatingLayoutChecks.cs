@@ -81,6 +81,12 @@ for (var x = -1920; x <= -72; x += 19)
 }
 
 var floating = assembly.GetType("WindowsTopBar.FloatingWindow", true)!;
+var obstacleStyle = floating.GetMethod("IsClockObstacleStyle", BindingFlags.NonPublic | BindingFlags.Static)!;
+bool Obstacle(int style) => (bool)obstacleStyle.Invoke(null, [style])!;
+Check(Obstacle(0x80088), "Snipaste pinned image should displace the clock");
+Check(!Obstacle(0x800A8), "WPS transparent overlay must not block the clock's return");
+Check(Obstacle(0x8) && !Obstacle(0x28) && !Obstacle(0x80080) && !Obstacle(0),
+    "Require topmost and exclude transparent windows regardless of tool window style");
 var clockLeft = floating.GetMethod("ClockLeft", BindingFlags.NonPublic | BindingFlags.Static)!;
 int ClockX(int x, int y, int width, int clockWidth = 88) => (int)clockLeft.Invoke(null,
     [1000, clockWidth, 24, 6, Activator.CreateInstance(layout, x, y, width, 36, false, 0, false)])!;
@@ -92,6 +98,34 @@ Check(ClockX(482, 30, 36, 160) == 420, "Animation surface stays centered");
 Check(ClockX(430, 0, 25, 160) == 461, "Animation surface avoids panel throughout motion");
 Check(ClockX(482, 30, 36, 144) == 428, "Battery clock stays centered above default hub");
 Check(ClockX(430, 0, 25, 144) == 461, "Battery clock avoids an overlap outside its normal width");
+
+var avoidance = assembly.GetType("WindowsTopBar.ClockAvoidance", true)!;
+var watch = Activator.CreateInstance(avoidance)!;
+string Decision() => (string)avoidance.GetProperty("Decision")!.GetValue(watch)!;
+int Avoid(long now, (int, int)[] windows, int width = 100, (int, int)? panel = null, int? home = null) =>
+    (int)avoidance.GetMethod("Place")!.Invoke(watch, [1000, width, home ?? (1000 - width) / 2, 8, panel, windows, now])!;
+Check(Avoid(0, [(400, 600)]) == 450 && Avoid(199, []) == 450, "Ignore a brief obstruction");
+Check(Avoid(200, [(390, 590)]) == 450 && Decision() == "confirm-obstruction" &&
+    Avoid(399, [(400, 600)]) == 450 && Avoid(400, [(400, 600)]) == 292 && Decision() == "avoid",
+    "Continuous drag, 200 ms confirmation and left tie");
+Check(Avoid(500, [(420, 550)]) == 292 && Decision() == "stay-home-blocked",
+    "Stay put while clear even when the other side becomes closer");
+Check(Avoid(550, [(420, 550)], 140) == 272, "Widen without moving the time container center");
+Check(Avoid(600, []) == 292 && Decision() == "wait-return" && Avoid(1099, [(420, 550)]) == 292 &&
+    Avoid(1100, []) == 292 && Avoid(1599, []) == 292 && Avoid(1600, []) == 450 && Decision() == "return",
+    "Interrupted restore delay");
+Check(Avoid(1700, [(0, 550), (500, 1000)]) == 450 && Decision() == "no-room" &&
+    avoidance.GetProperty("Deadline")!.GetValue(watch) is null, "No room: stay put without repeated retries");
+Check(Avoid(1800, [(400, 600), (240, 350)]) == 450 &&
+    Avoid(2000, [(240, 350), (400, 600)]) == 608, "Multiple obstacles and narrow gap");
+Check(Avoid(2010, [], panel: (550, 950)) == 450, "Own panel takes priority immediately");
+Check(Avoid(2100, [(500, 650)], panel: (300, 500), home: 500) == 500 &&
+    Avoid(2300, [(500, 650)], panel: (300, 500), home: 500) == 658, "Avoid panel and topmost together");
+Check(Avoid(2400, [], panel: (300, 500), home: 500) == 658 &&
+    Avoid(2900, [], panel: (300, 500), home: 500) == 500, "Return to panel-safe home");
+Check(Avoid(3000, [(0, 450), (550, 1000)]) == 450 &&
+    avoidance.GetProperty("Deadline")!.GetValue(watch) is null, "Adjacent windows do not trigger a move");
+
 var restore = floating.GetMethod("ClockRestoreTime", BindingFlags.NonPublic | BindingFlags.Static)!;
 long? Tick(long? previous, bool near, long now) => (long?)restore.Invoke(null, [previous, near, now]);
 Check(Tick(null, false, 0) is null, "Initially visible");

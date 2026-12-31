@@ -33,7 +33,7 @@ var reload = settings.GetMethod("TryReload")!;
 var prepare = settings.GetMethod("PrepareForEditing")!;
 try
 {
-    string[] clockOptions = ["TopClockEnabled", "TopClockHideNearPointer", "TopClockHideOnFullscreen"];
+    string[] clockOptions = ["TopClockEnabled", "TopClockHideNearPointer", "TopClockAvoidTopmost", "TopClockHideOnFullscreen"];
     var defaults = load.Invoke(null, [path])!;
     Require(Value(defaults, "CollapsedMessengerFlashEnabled") is true, "Collapsed message flash should default to enabled.");
     Require(Value(defaults, "LowBatteryReminderEnabled") is true && Value(defaults, "LowBatteryThreshold") is 20 &&
