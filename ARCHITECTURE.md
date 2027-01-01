@@ -41,7 +41,7 @@
 
 ## 事件与刷新
 
-- [Codex 预览](src/WindowsTopBar/NotchCodex.cs)仅由[预览面板](src/WindowsTopBar/ClockPreviewWindow.xaml.cs)提供模拟状态。播放、手动切换和关闭面板共用取消机制，改变数字位置不会中断演示。完成时保留提示前的显示数量，后续操作按实际剩余数处理。图标复用程序集内嵌的矢量资源，使用 WPF 动画控制 60° 间歇旋转、淡入淡出和对钩描边。隐藏刘海或移除组件时终止循环动画。没有 Codex 进程、Hook 或额度查询。
+- [Codex 预览](src/WindowsTopBar/NotchCodex.cs)仅由[预览面板](src/WindowsTopBar/ClockPreviewWindow.xaml.cs)提供模拟状态。播放、手动切换和关闭面板共用取消机制，改变数字位置不会中断演示。完成时保留提示前的显示数量，后续操作按实际剩余数处理。图标复用程序集内嵌的矢量资源，使用 WPF 动画控制 60° 间歇旋转、淡入淡出和对钩描边。隐藏刘海或移除组件时终止循环动画。额度预览由 `CodexQuota.Select` 选出一个低额度周期，左侧独立的周期标签与仪表共用该结果。`NotchCodexWindow` 按周期提供目标宽度，`NotchLayout` 在逐帧回调中平滑调整占位，宿主窗口按最大宽度预留空间。没有 Codex 进程、Hook 或额度查询。
 
 - 使用提醒复用 2 秒状态计时器。锁屏、熄屏和睡眠通过系统事件即时更新。手动休息经过 5 秒缓冲后，才在刷新周期内检查最近的键鼠活动。退出时释放计时器、消息钩子和系统订阅，取消待执行的定位和外观刷新。
 - 主题或系统设置改变时刷新外观。旧配置键 `AcrylicEnabled` 映射到 `TranslucentBackground`，控制自绘底色的不透明度，不再调用 DWM 设置亚克力或圆角。高对比度使用系统实色，移除阴影层。

@@ -30,7 +30,7 @@ internal static class ClockTemplateChecks
             Enum.Parse(warningType, percent <= 10 ? "Critical" : "Low"))!;
         object Emoji(string id, int order) => Activator.CreateInstance(component, id,
             Enum.Parse(side, "Left"), order, 28d, "NotchEmojiTemplate")!;
-        var items = Array.CreateInstance(component, 4);
+        var items = Array.CreateInstance(component, 5);
         items.SetValue(Emoji("outer", 1), 0);
         items.SetValue(Activator.CreateInstance(Model("NotchBattery")), 1);
         var preview = Emoji("preview", 0);
@@ -39,6 +39,7 @@ internal static class ClockTemplateChecks
         var codex = Activator.CreateInstance(component, "codex", Enum.Parse(side, "Left"), 10, 48d, "NotchCodexTemplate")!;
         component.GetProperty("PreviewOnly")!.SetValue(codex, true);
         items.SetValue(codex, 3);
+        items.SetValue(Activator.CreateInstance(Model("NotchCodexWindow")), 4);
         var layoutType = Model("NotchLayout");
         var layout = Activator.CreateInstance(layoutType, [items])!;
         var hostWidth = (int)layoutType.GetProperty("HostWidth")!.GetValue(layout)!;
@@ -304,8 +305,7 @@ internal static class ClockTemplateChecks
                 throw new Exception("Count placement or bottom edge incorrect.");
             foreach (var (glyph, value, label, brush) in new[] {
                 ("Done", 2, "2", "NotchSuccess"), ("Stopped", 0, "", "NotchSecondary"),
-                ("Failed", 0, "", "NotchCritical"), ("Quota", 18, "18%", "NotchWarning"),
-                ("Quota", 5, "5%", "NotchCritical"), ("Working", 1, "", "NotchPrimary") })
+                ("Failed", 0, "", "NotchCritical"), ("Working", 1, "", "NotchPrimary") })
             {
                 Set("codex", Status(glyph, value, badge));
                 Check(192, -5, 17, 1);
@@ -327,6 +327,106 @@ internal static class ClockTemplateChecks
                     throw new Exception($"Incorrect count for {kind}, {left} remaining.");
             }
             Set("codex", null);
+            Set("battery", null);
+            Run(40);
+            Check(88, 0, null, 0);
+        }
+        var selectQuota = Model("CodexQuota").GetMethod("Select")!;
+        object? SelectQuota(int? hours, int? week) => selectQuota.Invoke(null, [hours, week]);
+        if (SelectQuota(null, null) != null || SelectQuota(21, 80) != null || SelectQuota(-1, null) != null)
+            throw new Exception("Unknown or healthy quota produced a warning.");
+        void SetQuota(int? hours, int? week, double speed = 1)
+        {
+            var quota = SelectQuota(hours, week)!;
+            int remaining = (int)quota.GetType().GetProperty("Remaining")!.GetValue(quota)!;
+            var status = Status("Quota", remaining, true);
+            status.GetType().GetProperty("Quota")!.SetValue(status, quota);
+            Set("codex", status, speed);
+            Set("codexWindow", quota, speed);
+        }
+        foreach (var (hours, week, expected, label, brush) in new (int?, int?, string, string, string)[] {
+            (18, null, "5h", "18%", "NotchWarning"), (null, 5, "week", "5%", "NotchCritical"),
+            (8, 16, "5h", "8%", "NotchCritical"), (18, 11, "week", "11%", "NotchWarning"),
+            (10, 10, "5h", "10%", "NotchCritical"), (21, 20, "week", "20%", "NotchWarning"),
+            (null, 0, "week", "0%", "NotchCritical") })
+        {
+            SetQuota(hours, week);
+            Run(45);
+            var compact = expected == "5h";
+            Check(compact ? 154 : 168, compact ? 33 : 40, null, 2);
+            var title = (TextBlock)slots[4].ContentTemplate.FindName("QuotaWindow", slots[4]);
+            var gauge = Part<System.Windows.Shapes.Path>("Quota");
+            var count = Part<TextBlock>("Count");
+            if (title.Text != expected || title.FontSize != 11 || count.Text != label || count.FontSize != 12 ||
+                title.Foreground != surface.FindResource(brush) || gauge.Stroke != title.Foreground ||
+                count.Foreground != title.Foreground || gauge.Opacity != 1 || Left(title) + title.ActualWidth >= Left(gauge))
+                throw new Exception($"Incorrect quota display for {hours} / {week}.");
+            var inset = Left(title) - (hostWidth - shape.Data.Bounds.Width) / 2;
+            var gap = Left(gauge) - Left(title) - title.ActualWidth;
+            if (Math.Abs(inset - 23) > 0.6 || Math.Abs(gap - 5) > 0.6)
+                throw new Exception($"Uneven spacing for {expected} {label}: inset={inset}, gap={gap}.");
+            Set("battery", Battery(17));
+            Run(45);
+            Check(compact ? 210 : 224, compact ? 4 : 11, 17, 2);
+            Set("codex", null);
+            Set("codexWindow", null);
+            Set("battery", null);
+            Run(40);
+            Check(88, 0, null, 0);
+        }
+        foreach (var strength in new[] { 0d, 0.25, 0.4 })
+        {
+            bounce = strength;
+            Set("codex", Status("Working", 3, false), 0);
+            SetQuota(18, null);
+            Set("battery", Battery(17));
+            Run(12);
+            SetQuota(18, 5);
+            Run(40);
+            Check(224, 11, 17, 2);
+            SetQuota(18, null);
+            Frame();
+            if (shape.Data.Bounds.Width != 224 || (double)layoutType.GetProperty("TargetWidth")!.GetValue(layout)! != 210)
+                throw new Exception("Resizing must preserve the current width and update the avoidance target immediately.");
+            Run(15);
+            var midway = shape.Data.Bounds.Width;
+            SetQuota(null, 5);
+            Frame();
+            if (midway is <= 210 or >= 224 || Math.Abs(shape.Data.Bounds.Width - midway) > 0.001)
+                throw new Exception("Quota width jumped during a reversal.");
+            Run(45);
+            Check(224, 11, 17, 2);
+            SetQuota(8, 16);
+            Run(45);
+            Check(210, 4, 17, 2);
+            SetQuota(null, 20);
+            Run(45);
+            Check(224, 11, 17, 2);
+            SetQuota(18, null, 0);
+            Check(210, 4, 17, 2);
+            Set("codexWindow", null);
+            Set("codex", Status("Working", 3, true));
+            Run(40);
+            Check(192, -5, 17, 1);
+            Set("battery", null);
+            Set("codex", null);
+            Run(40);
+            foreach (var frames in new[] { 1, 5, 9, 13 })
+            {
+                SetQuota(18, null);
+                Run(frames);
+                SetQuota(null, 5);
+                Run(45);
+                Check(168, 40, null, 2);
+                Set("codex", null, 0);
+                Set("codexWindow", null, 0);
+            }
+            SetQuota(null, 20);
+            Set("battery", Battery(17));
+            Run(45);
+            Check(224, 11, 17, 2);
+            Set("codex", null);
+            Set("codexWindow", null);
             Set("battery", null);
             Run(40);
             Check(88, 0, null, 0);

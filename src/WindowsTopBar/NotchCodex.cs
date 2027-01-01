@@ -10,15 +10,42 @@ namespace WindowsTopBar;
 
 internal enum CodexGlyph { Working, Done, Stopped, Failed, Quota }
 
+internal sealed record CodexQuota(string Window, int Remaining)
+{
+    public bool Critical => Remaining <= 10;
+
+    public static CodexQuota? Select(int? fiveHour, int? week)
+    {
+        // Percentages are remaining quota. Prefer the shorter window on ties.
+        static bool Low(int? value) => value is >= 0 and <= 20;
+        if (fiveHour is int hours && Low(hours) && (!Low(week) || hours <= week))
+            return new("5h", hours);
+        return week is int weekly && Low(weekly) ? new("week", weekly) : null;
+    }
+}
+
+internal sealed class NotchCodexWindow : NotchComponent
+{
+    public NotchCodexWindow() : base("codexWindow", NotchSide.Left, 20, 32, "NotchCodexWindowTemplate")
+        => PreviewOnly = true;
+
+    // Segoe UI Semibold at 11 DIP needs about 12 DIP for "5h" and 26 DIP for "week", plus the gap.
+    public override double TargetWidth => Content is CodexQuota { Window: "5h" } ? 18 : MaxWidth;
+
+    // Anchor the label's right edge to the meter as the notch changes width.
+    public override double EntryOffset => base.EntryOffset + 6 * (1 - Opacity) + (TargetWidth - Width) / 2;
+}
+
 internal sealed record NotchCodexStatus(CodexGlyph Glyph, int Remaining, bool Corner, double Speed, int? PreviousCount)
 {
+    public CodexQuota? Quota { get; init; }
     public const int ResultMilliseconds = 2000;
     // Keep the label stable through the check, even when changing style mid-transition.
     public int DisplayCount => Glyph == CodexGlyph.Done ? PreviousCount ?? Remaining : Remaining;
 
     // For the meter, Remaining is a percentage.
     public bool LowQuota => Glyph == CodexGlyph.Quota;
-    public bool CriticalQuota => LowQuota && Remaining <= 10;
+    public bool CriticalQuota => Quota?.Critical == true;
     public string Label => LowQuota ? Remaining.ToString(CultureInfo.InvariantCulture) + "%" :
         DisplayCount <= 1 ? "" : DisplayCount > 9 ? "9+" : DisplayCount.ToString(CultureInfo.InvariantCulture);
     public bool ShowBadge => Corner && !LowQuota && Label.Length > 0;

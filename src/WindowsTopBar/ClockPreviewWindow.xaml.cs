@@ -19,7 +19,7 @@ public partial class ClockPreviewWindow : Window
     {
         _speed = speed;
         Speed.Text = "动画速度  " + MainWindow.SpeedLabel(speed);
-        if (Codex != null && Codex.Speed != speed) ShowCodex(Codex.Glyph, Codex.Remaining);
+        if (Codex != null && Codex.Speed != speed) RefreshCodex();
     }
 
     private void SetState(NotchPreview state)
@@ -58,23 +58,31 @@ public partial class ClockPreviewWindow : Window
     private async void Play_Click(object sender, RoutedEventArgs e) => await PlayAsync(token => LayoutAsync(false, token));
     private async void Sequence_Click(object sender, RoutedEventArgs e) => await PlayAsync(token => LayoutAsync(true, token));
 
-    private void ShowCodex(CodexGlyph glyph, int remaining)
+    private void RefreshCodex()
     {
-        Codex = new NotchCodexStatus(glyph, remaining, CornerCount.IsChecked == true, _speed, Codex?.DisplayCount);
+        if (Codex == null) return;
+        Codex = Codex with { Corner = CornerCount.IsChecked == true, Speed = _speed };
+        PreviewChanged?.Invoke(NotchPreview.Codex);
+    }
+
+    private void ShowCodex(CodexGlyph glyph, int remaining, CodexQuota? quota = null)
+    {
+        Codex = new NotchCodexStatus(glyph, remaining, CornerCount.IsChecked == true, _speed, Codex?.DisplayCount)
+            { Quota = quota };
         State.Text = glyph switch
         {
             CodexGlyph.Working => $"工作中 · {remaining} 项",
             CodexGlyph.Done => remaining == 0 ? "全部完成" : $"已完成 · 剩余 {remaining} 项",
             CodexGlyph.Stopped => "手动停止",
             CodexGlyph.Failed => "任务失败",
-            _ => $"额度剩余 {remaining}%"
+            _ => $"{quota?.Window} 额度剩余 {remaining}%"
         };
         PreviewChanged?.Invoke(NotchPreview.Codex);
     }
 
     private void CodexStyle_Click(object sender, RoutedEventArgs e)
     {
-        if (Codex != null) ShowCodex(Codex.Glyph, Codex.Remaining);
+        if (Codex != null) RefreshCodex();
         else SelectCodex(CodexGlyph.Working, 3);
     }
 
@@ -86,8 +94,17 @@ public partial class ClockPreviewWindow : Window
 
     private void Work_Click(object sender, RoutedEventArgs e) =>
         SelectCodex(CodexGlyph.Working, int.Parse((string)((FrameworkElement)sender).Tag));
-    private void Quota_Click(object sender, RoutedEventArgs e) => SelectCodex(CodexGlyph.Quota, 18);
-    private void CriticalQuota_Click(object sender, RoutedEventArgs e) => SelectCodex(CodexGlyph.Quota, 5);
+    private void PreviewQuota(int? fiveHour, int? week)
+    {
+        _playback?.Cancel();
+        if (CodexQuota.Select(fiveHour, week) is { } quota)
+            ShowCodex(CodexGlyph.Quota, quota.Remaining, quota);
+        else SetState(ShowBattery ? NotchPreview.Low : NotchPreview.Empty);
+    }
+
+    private void FiveHour_Click(object sender, RoutedEventArgs e) => PreviewQuota(18, null);
+    private void Week_Click(object sender, RoutedEventArgs e) => PreviewQuota(null, 5);
+    private void BothQuotas_Click(object sender, RoutedEventArgs e) => PreviewQuota(8, 16);
     private async void Done_Click(object sender, RoutedEventArgs e) => await ResultAsync(CodexGlyph.Done);
     private async void Finish_Click(object sender, RoutedEventArgs e) => await ResultAsync(CodexGlyph.Done, all: true);
     private async void Stop_Click(object sender, RoutedEventArgs e) => await ResultAsync(CodexGlyph.Stopped);

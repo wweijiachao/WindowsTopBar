@@ -41,6 +41,16 @@
                     <DataTemplate x:Key="NotchEmojiTemplate">
                         <TextBlock Text="{Binding}" FontFamily="Segoe UI Emoji" FontSize="14" Foreground="{StaticResource NotchWarning}" />
                     </DataTemplate>
+                    <DataTemplate x:Key="NotchCodexWindowTemplate">
+                        <TextBlock x:Name="QuotaWindow" Text="{Binding Window}"
+                                   FontFamily="Segoe UI" FontSize="11" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" Foreground="{StaticResource NotchWarning}" />
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Critical}" Value="True">
+                                <Setter TargetName="QuotaWindow" Property="Foreground" Value="{StaticResource NotchCritical}" />
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
                     <DataTemplate x:Key="NotchCodexTemplate">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Height="22"
                                     TextElement.Foreground="{StaticResource NotchSecondary}"
@@ -85,6 +95,8 @@
                                 <Setter TargetName="Count" Property="Foreground" Value="{StaticResource NotchPrimary}" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding LowQuota}" Value="True">
+                                <Setter TargetName="Count" Property="MinWidth" Value="24" />
+                                <Setter TargetName="Count" Property="TextAlignment" Value="Left" />
                                 <Setter TargetName="Count" Property="Foreground" Value="{StaticResource NotchWarning}" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding CriticalQuota}" Value="True">

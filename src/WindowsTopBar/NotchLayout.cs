@@ -9,7 +9,9 @@ internal class NotchComponent(string id, NotchSide side, int order, double width
     public bool PreviewOnly { get; init; }
     public NotchSide Side { get; } = side;
     public int Order { get; } = order;
-    public double Width { get; } = width;
+    public double MaxWidth { get; } = width;
+    public virtual double TargetWidth => MaxWidth;
+    public double Width { get; private set; } = width;
     public string TemplateKey { get; } = templateKey;
     public object? Content { get; private set; }
     public bool Visible { get; private set; }
@@ -27,21 +29,22 @@ internal class NotchComponent(string id, NotchSide side, int order, double width
     private double _duration;
     private double _delay;
     private double _initialOpacity;
+    private double _startWidth;
 
     internal bool Set(object? content, double now, double speed, double bounce)
     {
         var show = content is not null;
-        if (Visible == show)
-        {
-            if (!show || Equals(Content, content)) return false;
-            Content = content;
-            return true;
-        }
+        if (Visible == show && (!show || Equals(Content, content))) return false;
 
         Advance(now, bounce);
-        Visible = show;
+        var previousWidth = TargetWidth;
         // Hold the previous payload during exit, including interrupted exits.
         if (show) Content = content;
+        if (Visible == show && TargetWidth == previousWidth) return true;
+
+        // A fresh entry starts at its own size. Retarget a visible label from its current size.
+        _startWidth = !Visible && !Animating ? TargetWidth : Width;
+        Visible = show;
         _start = _current;
         _initialOpacity = Opacity;
         _started = now;
@@ -61,12 +64,17 @@ internal class NotchComponent(string id, NotchSide side, int order, double width
             return;
         }
         _current = _start.Sample(Visible, Math.Max(0, elapsed - _delay), _duration - _delay, bounce);
-        Opacity = ClockSpring.Opacity(Visible, _initialOpacity, _current.Position, elapsed / _duration);
+        var t = elapsed / _duration;
+        Width = _startWidth + (TargetWidth - _startWidth) * t * t * (3 - 2 * t);
+        // During a resize the previous slot may still be too narrow for the incoming label.
+        var revealed = Width < TargetWidth ? _current.Position * Width / TargetWidth : _current.Position;
+        Opacity = ClockSpring.Opacity(Visible, _initialOpacity, revealed, t);
     }
 
     internal void Finish()
     {
         _duration = 0;
+        Width = TargetWidth;
         _current = new ClockSpring(Visible ? 1 : 0, 0);
         Opacity = _current.Position;
         if (!Visible) Content = null;
@@ -95,7 +103,7 @@ internal sealed class NotchLayout
 
     private static int ReserveWidth(IEnumerable<NotchComponent> items)
     {
-        var expansion = items.Sum(item => item.Width) * 1.24;
+        var expansion = items.Sum(item => item.MaxWidth) * 1.24;
         return (int)BaseWidth + 2 * ((int)Math.Ceiling(expansion / 2) + 1);
     }
 
@@ -127,7 +135,7 @@ internal sealed class NotchLayout
         foreach (var item in Items)
         {
             Width += item.Width * item.Expansion;
-            if (item.Visible) TargetWidth += item.Width;
+            if (item.Visible) TargetWidth += item.TargetWidth;
             TimeOffset -= (int)item.Side * item.Displacement;
         }
 

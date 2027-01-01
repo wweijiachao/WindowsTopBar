@@ -38,11 +38,17 @@
                 <Button Content="完成 1 项" Click="Done_Click" />
                 <Button Content="全部完成" Click="Finish_Click" />
                 <Button Content="手动停止" Click="Stop_Click" />
-                <Button Content="任务失败" Click="Fail_Click" />
-                <Button Content="额度 18%" Click="Quota_Click" />
-                <Button Content="额度 5%" Click="CriticalQuota_Click" />
             </UniformGrid>
-            <Button Content="播放多任务演示" Click="Demo_Click" />
+            <UniformGrid Columns="2">
+                <Button Content="任务失败" Click="Fail_Click" />
+                <Button Content="播放多任务演示" Click="Demo_Click" />
+            </UniformGrid>
+            <UniformGrid Columns="3">
+                <Button Content="5h 额度 18%" Click="FiveHour_Click" />
+                <Button Content="week 额度 5%" Click="Week_Click" />
+                <Button Content="双窗口低额度" Click="BothQuotas_Click"
+                        ToolTip="5h 剩余 8%，week 剩余 16%，显示较低的 5h。" />
+            </UniformGrid>
             <TextBlock Text="电池配色" Margin="4,12,4,2" />
             <UniformGrid Columns="2">
                 <Button Content="普通 80%" Click="Normal_Click" />
