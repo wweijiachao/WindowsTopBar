@@ -24,6 +24,27 @@ internal sealed record CodexQuota(string Window, int Remaining)
     }
 }
 
+internal sealed class NotchCodex : NotchComponent
+{
+    public NotchCodex() : base("codex", NotchSide.Left, 10, 48, "NotchCodexTemplate")
+        => ReserveOnDemand = true;
+
+    // The mark needs 16 DIP plus a gap. Reserve extra space only for the visible count.
+    public override double TargetWidth => Content switch
+    {
+        NotchCodexStatus { LowQuota: false } status => status.DisplayCount switch
+        {
+            <= 1 => 20,
+            <= 9 => status.Corner ? 26 : 32,
+            _ => status.Corner ? 30 : 40
+        },
+        _ => MaxWidth
+    };
+
+    // Reveal the count with the growing slot, keeping the rotating mark visible.
+    protected override double RevealWidth => TargetWidth == MaxWidth ? MaxWidth : 20;
+}
+
 internal sealed class NotchCodexWindow : NotchComponent
 {
     public NotchCodexWindow() : base("codexWindow", NotchSide.Left, 20, 32, "NotchCodexWindowTemplate")

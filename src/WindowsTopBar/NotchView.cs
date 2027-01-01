@@ -70,6 +70,12 @@ internal sealed class NotchView
         foreach (var (item, view, shift) in _views)
         {
             view.Visibility = item.Content is null ? Visibility.Collapsed : Visibility.Visible;
+            if (item is NotchCodex)
+            {
+                // Let the number enter from the right without covering the clock.
+                view.MaxWidth = item.Width < item.TargetWidth && item.Content is NotchCodexStatus { LowQuota: false }
+                    ? item.Width - 4 : double.PositiveInfinity;
+            }
             if (view.Content != item.Content)
             {
                 var wasCodex = view.Content is NotchCodexStatus;

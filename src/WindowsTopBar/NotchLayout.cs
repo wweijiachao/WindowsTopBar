@@ -12,6 +12,7 @@ internal class NotchComponent(string id, NotchSide side, int order, double width
     public int Order { get; } = order;
     public double MaxWidth { get; } = width;
     public virtual double TargetWidth => MaxWidth;
+    protected virtual double RevealWidth => TargetWidth;
     public double Width { get; private set; } = width;
     public string TemplateKey { get; } = templateKey;
     public object? Content { get; private set; }
@@ -68,7 +69,7 @@ internal class NotchComponent(string id, NotchSide side, int order, double width
         var t = elapsed / _duration;
         Width = _startWidth + (TargetWidth - _startWidth) * t * t * (3 - 2 * t);
         // During a resize the previous slot may still be too narrow for the incoming label.
-        var revealed = Width < TargetWidth ? _current.Position * Width / TargetWidth : _current.Position;
+        var revealed = Width < RevealWidth ? _current.Position * Width / RevealWidth : _current.Position;
         Opacity = ClockSpring.Opacity(Visible, _initialOpacity, revealed, t);
     }
 

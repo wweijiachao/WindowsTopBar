@@ -36,9 +36,7 @@ internal static class ClockTemplateChecks
         var preview = Emoji("preview", 0);
         component.GetProperty("PreviewOnly")!.SetValue(preview, true);
         items.SetValue(preview, 2);
-        var codex = Activator.CreateInstance(component, "codex", Enum.Parse(side, "Left"), 10, 48d, "NotchCodexTemplate")!;
-        component.GetProperty("ReserveOnDemand")!.SetValue(codex, true);
-        items.SetValue(codex, 3);
+        items.SetValue(Activator.CreateInstance(Model("NotchCodex")), 3);
         items.SetValue(Activator.CreateInstance(Model("NotchCodexWindow")), 4);
         var layoutType = Model("NotchLayout");
         var layout = Activator.CreateInstance(layoutType, [items])!;
@@ -64,13 +62,18 @@ internal static class ClockTemplateChecks
         var now = 0d;
         var bounce = 0.25;
         void Set(string id, object? value, double speed = 1) => set.Invoke(layout, [id, value, now, speed, bounce]);
+        static void Remeasure(DependencyObject visual)
+        {
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(visual); i++)
+                Remeasure(VisualTreeHelper.GetChild(visual, i));
+            if (visual is UIElement element) element.InvalidateMeasure();
+        }
         void Frame()
         {
             advance.Invoke(layout, [now, bounce]);
             update.Invoke(view, [layout, "14:06"]);
             // This detached visual tree has no dispatcher layout pass.
-            surface.InvalidateMeasure();
-            presenter.InvalidateMeasure();
+            Remeasure(presenter);
             presenter.Measure(size);
             presenter.Arrange(new Rect(size));
             var width = shape.Data.Bounds.Width;
@@ -289,12 +292,30 @@ internal static class ClockTemplateChecks
                 throw new Exception("The check should disappear before the working count changes.");
         }
         T Part<T>(string name) where T : FrameworkElement => (T)codexSlot.ContentTemplate.FindName(name, codexSlot);
+        void CheckTask(int space, bool battery)
+        {
+            Check(88 + space + (battery ? 56 : 0), space / 2d - (battery ? 29 : 0), battery ? 17 : null, 1);
+            var inset = Left(Part<Grid>("CodexGlyphs")) - (hostWidth - shape.Data.Bounds.Width) / 2;
+            var gap = Left(time) - Left(codexSlot) - codexSlot.ActualWidth;
+            if (Math.Abs(inset - (battery ? 21.5 : 22.5)) > 1 || Math.Abs(gap - 7.25) > 1)
+                throw new Exception($"Uneven Codex spacing: inset={inset}, gap={gap}.");
+        }
         foreach (var badge in new[] { false, true })
         {
+            Set("codex", Status("Working", 1, badge));
+            Run(45);
+            CheckTask(20, false);
             Set("codex", Status("Working", 12, badge));
+            for (int i = 0; i < 40; i++)
+            {
+                Run(1);
+                if (codexSlot.Opacity != 1 || Math.Abs(Left(Part<Grid>("CodexGlyphs")) - Left(codexSlot)) > 0.1)
+                    throw new Exception("Adding a count hid or clipped the working mark.");
+            }
+            CheckTask(badge ? 30 : 40, false);
             Set("battery", Battery(17));
             Run(45);
-            Check(192, -5, 17, 1);
+            CheckTask(badge ? 30 : 40, true);
             if (Part<System.Windows.Shapes.Path>("Working").Data.Bounds.IsEmpty ||
                 Part<TextBlock>("Count").Text != "9+" || Part<TextBlock>("Count").FontSize != (badge ? 9 : 12))
                 throw new Exception("Missing mark or wrong count style.");
@@ -307,8 +328,8 @@ internal static class ClockTemplateChecks
                 ("Done", 2, "2", "NotchSuccess"), ("Stopped", 0, "", "NotchSecondary"),
                 ("Failed", 0, "", "NotchCritical"), ("Working", 1, "", "NotchPrimary") })
             {
-                Set("codex", Status(glyph, value, badge));
-                Check(192, -5, 17, 1);
+                Set("codex", Status(glyph, value, badge), 0);
+                CheckTask(label.Length == 0 ? 20 : badge ? 26 : 32, true);
                 var icon = Part<FrameworkElement>(glyph);
                 var part = icon is Grid group ? (System.Windows.Shapes.Shape)group.Children[0] : (System.Windows.Shapes.Shape)icon;
                 if (icon.Opacity != 1 || (part.Fill ?? part.Stroke) != surface.FindResource(brush) ||
@@ -318,11 +339,14 @@ internal static class ClockTemplateChecks
             }
             foreach (var (kind, oldCount, left, expected) in new[] {
                 ("Working", 0, 3, "3"), ("Done", 3, 2, "3"), ("Working", 3, 2, "2"), ("Done", 2, 1, "2"),
-                ("Working", 2, 1, ""), ("Done", 1, 0, ""), ("Done", 3, 0, "3"),
+                ("Working", 2, 1, ""), ("Done", 1, 0, ""), ("Working", 0, 3, "3"), ("Done", 3, 0, "3"),
                 ("Stopped", 3, 2, "2"), ("Failed", 3, 2, "2") })
             {
                 Set("codex", Status(kind, left, badge, before: oldCount));
-                Check(192, -5, 17, 1);
+                if (kind == "Done" && (bool)layoutType.GetProperty("Animating")!.GetValue(layout)!)
+                    throw new Exception("Checkmark changed the slot width before the count changed.");
+                Run(40);
+                CheckTask(expected.Length == 0 ? 20 : badge ? 26 : 32, true);
                 if (Part<TextBlock>("Count").Text != expected)
                     throw new Exception($"Incorrect count for {kind}, {left} remaining.");
             }
@@ -407,7 +431,7 @@ internal static class ClockTemplateChecks
             Set("codexWindow", null);
             Set("codex", Status("Working", 3, true));
             Run(40);
-            Check(192, -5, 17, 1);
+            CheckTask(26, true);
             Set("battery", null);
             Set("codex", null);
             Run(40);
@@ -433,7 +457,7 @@ internal static class ClockTemplateChecks
         }
         move.Invoke(view, [1d]);
         Set("codex", Status("Working", 3, false, 1), 0);
-        Check(136, 24, null, 1);
+        CheckTask(32, false);
         if (Reservation() <= normalReservation || Reservation() >= hostWidth)
             throw new Exception("Live Codex should reserve only its own space.");
         var mark = Part<FrameworkElement>("Working");
