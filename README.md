@@ -192,6 +192,8 @@ Pinned/
 
 ## 验证
 
+[Codex 状态数据源验证](docs/design/codex-status-checks.md)使用独立探针检查事件转发，包含离线自测和可选的桌面端手动验证。探针不随顶栏发布，顶栏尚未启用 Codex 监测。
+
 在仓库根目录构建 Release 后，可单独运行不操作桌面的逻辑检查：
 
 ```powershell
