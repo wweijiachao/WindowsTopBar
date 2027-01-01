@@ -11,6 +11,7 @@ namespace WindowsTopBar;
 internal sealed partial class FloatingWindow
 {
     private readonly NotchLayout _notch = new(new NotchBattery(),
+        new NotchComponent("codex", NotchSide.Left, 10, 48, "NotchCodexTemplate") { PreviewOnly = true },
         new NotchComponent("preview", NotchSide.Left, 0, 28, "NotchEmojiTemplate") { PreviewOnly = true });
     private NotchView? _notchView;
     private string _clockText = "";

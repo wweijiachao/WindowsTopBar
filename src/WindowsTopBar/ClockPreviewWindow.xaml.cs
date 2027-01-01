@@ -3,12 +3,14 @@ using System.Windows.Input;
 
 namespace WindowsTopBar;
 
-internal enum NotchPreview { Real, Empty, Left, Normal, Charging, Low, Critical, Both }
+internal enum NotchPreview { Real, Empty, Left, Normal, Charging, Low, Critical, Both, Codex }
 
 public partial class ClockPreviewWindow : Window
 {
     private CancellationTokenSource? _playback;
     private double _speed;
+    internal NotchCodexStatus? Codex { get; private set; }
+    internal bool ShowBattery => WithBattery.IsChecked == true;
     internal event Action<NotchPreview>? PreviewChanged;
 
     public ClockPreviewWindow() => InitializeComponent();
@@ -17,10 +19,12 @@ public partial class ClockPreviewWindow : Window
     {
         _speed = speed;
         Speed.Text = "动画速度  " + MainWindow.SpeedLabel(speed);
+        if (Codex != null && Codex.Speed != speed) ShowCodex(Codex.Glyph, Codex.Remaining);
     }
 
     private void SetState(NotchPreview state)
     {
+        Codex = null;
         State.Text = state switch
         {
             NotchPreview.Left => "左侧提示",
@@ -51,40 +55,113 @@ public partial class ClockPreviewWindow : Window
     internal void Restore() => SelectState(NotchPreview.Real);
     private void Restore_Click(object sender, RoutedEventArgs e) => Restore();
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
-    private async void Play_Click(object sender, RoutedEventArgs e) => await PlayAsync(false);
-    private async void Sequence_Click(object sender, RoutedEventArgs e) => await PlayAsync(true);
+    private async void Play_Click(object sender, RoutedEventArgs e) => await PlayAsync(token => LayoutAsync(false, token));
+    private async void Sequence_Click(object sender, RoutedEventArgs e) => await PlayAsync(token => LayoutAsync(true, token));
 
-    private async Task PlayAsync(bool sequence)
+    private void ShowCodex(CodexGlyph glyph, int remaining)
+    {
+        Codex = new NotchCodexStatus(glyph, remaining, CornerCount.IsChecked == true, _speed, Codex?.DisplayCount);
+        State.Text = glyph switch
+        {
+            CodexGlyph.Working => $"工作中 · {remaining} 项",
+            CodexGlyph.Done => remaining == 0 ? "全部完成" : $"已完成 · 剩余 {remaining} 项",
+            CodexGlyph.Stopped => "手动停止",
+            CodexGlyph.Failed => "任务失败",
+            _ => $"额度剩余 {remaining}%"
+        };
+        PreviewChanged?.Invoke(NotchPreview.Codex);
+    }
+
+    private void CodexStyle_Click(object sender, RoutedEventArgs e)
+    {
+        if (Codex != null) ShowCodex(Codex.Glyph, Codex.Remaining);
+        else SelectCodex(CodexGlyph.Working, 3);
+    }
+
+    private void SelectCodex(CodexGlyph glyph, int value)
+    {
+        _playback?.Cancel();
+        ShowCodex(glyph, value);
+    }
+
+    private void Work_Click(object sender, RoutedEventArgs e) =>
+        SelectCodex(CodexGlyph.Working, int.Parse((string)((FrameworkElement)sender).Tag));
+    private void Quota_Click(object sender, RoutedEventArgs e) => SelectCodex(CodexGlyph.Quota, 18);
+    private void CriticalQuota_Click(object sender, RoutedEventArgs e) => SelectCodex(CodexGlyph.Quota, 5);
+    private async void Done_Click(object sender, RoutedEventArgs e) => await ResultAsync(CodexGlyph.Done);
+    private async void Finish_Click(object sender, RoutedEventArgs e) => await ResultAsync(CodexGlyph.Done, all: true);
+    private async void Stop_Click(object sender, RoutedEventArgs e) => await ResultAsync(CodexGlyph.Stopped);
+    private async void Fail_Click(object sender, RoutedEventArgs e) => await ResultAsync(CodexGlyph.Failed);
+
+    private Task ResultAsync(CodexGlyph result, bool all = false) => PlayAsync(async token =>
+    {
+        var count = Codex is { LowQuota: false, Remaining: > 0 } active ? active.Remaining : 0;
+        if (count == 0)
+        {
+            count = !all && result == CodexGlyph.Done ? 3 : 1;
+            ShowCodex(CodexGlyph.Working, count);
+            await Task.Delay(Duration(true) + 650, token);
+        }
+        await ShowResultAsync(result, all ? 0 : count - 1, token);
+    });
+
+    private async Task ShowResultAsync(CodexGlyph result, int remaining, CancellationToken token)
+    {
+        ShowCodex(result, remaining);
+        await Task.Delay(result == CodexGlyph.Stopped ? 1200 : NotchCodexStatus.ResultMilliseconds, token);
+        if (remaining > 0) ShowCodex(CodexGlyph.Working, remaining);
+        else SetState(ShowBattery ? NotchPreview.Low : NotchPreview.Empty);
+    }
+
+    private async void Demo_Click(object sender, RoutedEventArgs e) => await PlayAsync(async token =>
+    {
+        ShowCodex(CodexGlyph.Working, 3);
+        await Task.Delay(Duration(true) + 3200, token);
+        await ShowResultAsync(CodexGlyph.Done, 2, token);
+        await Task.Delay(1200, token);
+        await ShowResultAsync(CodexGlyph.Stopped, 1, token);
+        await Task.Delay(1600, token);
+        await ShowResultAsync(CodexGlyph.Done, 0, token);
+        await Task.Delay(Duration(false) + 400, token);
+        SetState(NotchPreview.Real);
+    });
+
+    private async Task PlayAsync(Func<CancellationToken, Task> play)
     {
         _playback?.Cancel();
         using var playback = new CancellationTokenSource();
         _playback = playback;
         try
         {
-            SetState(NotchPreview.Empty);
-            await Task.Delay(150 + Duration(false), playback.Token);
-            if (sequence)
-            {
-                foreach (var state in new[] { NotchPreview.Left, NotchPreview.Both, NotchPreview.Low, NotchPreview.Left })
-                {
-                    SetState(state);
-                    await Task.Delay(450 + Duration(true), playback.Token);
-                }
-            }
-            else
-            {
-                SetState(NotchPreview.Both);
-                await Task.Delay(2000 + Duration(true), playback.Token);
-            }
-            SetState(NotchPreview.Empty);
-            await Task.Delay(400 + Duration(false), playback.Token);
-            SetState(NotchPreview.Real);
+            await play(playback.Token);
         }
         catch (OperationCanceledException) when (playback.IsCancellationRequested) { }
         finally
         {
             if (_playback == playback) _playback = null;
         }
+    }
+
+    private async Task LayoutAsync(bool sequence, CancellationToken token)
+    {
+        SetState(NotchPreview.Empty);
+        await Task.Delay(150 + Duration(false), token);
+        if (sequence)
+        {
+            foreach (var state in new[] { NotchPreview.Left, NotchPreview.Both, NotchPreview.Low, NotchPreview.Left })
+            {
+                SetState(state);
+                await Task.Delay(450 + Duration(true), token);
+            }
+        }
+        else
+        {
+            SetState(NotchPreview.Both);
+            await Task.Delay(2000 + Duration(true), token);
+        }
+        SetState(NotchPreview.Empty);
+        await Task.Delay(400 + Duration(false), token);
+        SetState(NotchPreview.Real);
     }
 
     private int Duration(bool expand) => (int)Math.Ceiling(ClockSpring.Duration(expand, _speed) * 1000);

@@ -21,7 +21,29 @@
                     <Setter Property="FontWeight" Value="SemiBold" />
                 </Style>
             </StackPanel.Resources>
-            <TextBlock Text="电池配色" />
+            <DockPanel Margin="0,0,0,5">
+                <CheckBox x:Name="WithBattery" DockPanel.Dock="Right" Content="同时显示电池" Margin="4,0"
+                          VerticalAlignment="Center" Click="CodexStyle_Click" />
+                <TextBlock Text="Codex 状态" />
+            </DockPanel>
+            <StackPanel Orientation="Horizontal" Margin="4,2,4,6">
+                <TextBlock Text="任务数" Width="72" Margin="0" FontWeight="Normal" />
+                <RadioButton Content="图标右侧" IsChecked="True" Width="124" Click="CodexStyle_Click" />
+                <RadioButton x:Name="CornerCount" Content="右下角标" Click="CodexStyle_Click" />
+            </StackPanel>
+            <UniformGrid Columns="3">
+                <Button Content="工作 1 项" Tag="1" Click="Work_Click" />
+                <Button Content="工作 3 项" Tag="3" Click="Work_Click" />
+                <Button Content="工作 9+" Tag="12" Click="Work_Click" />
+                <Button Content="完成 1 项" Click="Done_Click" />
+                <Button Content="全部完成" Click="Finish_Click" />
+                <Button Content="手动停止" Click="Stop_Click" />
+                <Button Content="任务失败" Click="Fail_Click" />
+                <Button Content="额度 18%" Click="Quota_Click" />
+                <Button Content="额度 5%" Click="CriticalQuota_Click" />
+            </UniformGrid>
+            <Button Content="播放多任务演示" Click="Demo_Click" />
+            <TextBlock Text="电池配色" Margin="4,12,4,2" />
             <UniformGrid Columns="2">
                 <Button Content="普通 80%" Click="Normal_Click" />
                 <Button Content="充电中 80%" Click="Charging_Click" />

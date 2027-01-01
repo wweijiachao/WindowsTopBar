@@ -14,6 +14,7 @@ internal sealed class NotchView
     private readonly TranslateTransform _timeShift = new();
     private readonly TranslateTransform _slide = new();
     private readonly ScaleTransform _stretch = new();
+    private readonly NotchCodexMotion _codex = new();
     private readonly List<(NotchComponent Item, ContentPresenter View, TranslateTransform Shift)> _views = [];
     public ContentPresenter Root { get; }
 
@@ -45,6 +46,7 @@ internal sealed class NotchView
 
     public void SetReveal(double position)
     {
+        _codex.SetShown(position > 0);
         // During overshoot keep the top edge attached and leave text at its native scale.
         var visible = Math.Min(position, 1);
         var stretch = Math.Max(1, position);
@@ -70,8 +72,11 @@ internal sealed class NotchView
             view.Visibility = item.Content is null ? Visibility.Collapsed : Visibility.Visible;
             if (view.Content != item.Content)
             {
+                var wasCodex = view.Content is NotchCodexStatus;
                 view.Content = item.Content;
                 if (item.Content is not null) view.Measure(new Size(double.PositiveInfinity, 24));
+                if (wasCodex || item.Content is NotchCodexStatus)
+                    _codex.SetContent(view, item.Content as NotchCodexStatus);
             }
             view.Opacity = item.Opacity;
             // Keep wide labels inside the rounded edge when another component moves the time.

@@ -1,0 +1,162 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Shapes;
+using System.Xml.Linq;
+
+namespace WindowsTopBar;
+
+internal enum CodexGlyph { Working, Done, Stopped, Failed, Quota }
+
+internal sealed record NotchCodexStatus(CodexGlyph Glyph, int Remaining, bool Corner, double Speed, int? PreviousCount)
+{
+    public const int ResultMilliseconds = 2000;
+    // Keep the label stable through the check, even when changing style mid-transition.
+    public int DisplayCount => Glyph == CodexGlyph.Done ? PreviousCount ?? Remaining : Remaining;
+
+    // For the meter, Remaining is a percentage.
+    public bool LowQuota => Glyph == CodexGlyph.Quota;
+    public bool CriticalQuota => LowQuota && Remaining <= 10;
+    public string Label => LowQuota ? Remaining.ToString(CultureInfo.InvariantCulture) + "%" :
+        DisplayCount <= 1 ? "" : DisplayCount > 9 ? "9+" : DisplayCount.ToString(CultureInfo.InvariantCulture);
+    public bool ShowBadge => Corner && !LowQuota && Label.Length > 0;
+    public Geometry Mark => Logo.Value;
+
+    private static readonly Lazy<Geometry> Logo = new(() =>
+    {
+        using var source = typeof(NotchCodexStatus).Assembly.GetManifestResourceStream("CodexMark.xaml")!;
+        var mark = Geometry.Parse(XElement.Load(source).Attribute("Data")!.Value);
+        mark.Freeze();
+        return mark;
+    });
+}
+
+// Animate only the small glyph. Outer position, clipping and entry opacity belong to the notch.
+internal sealed class NotchCodexMotion
+{
+    private Grid? _glyphs;
+    private NotchCodexStatus? _current;
+    private RotateTransform? _rotation;
+    private readonly ScaleTransform _markScale = new();
+    private bool _shown;
+
+    public void SetShown(bool shown)
+    {
+        if (_shown == shown) return;
+        _shown = shown;
+        UpdateWorkAnimation();
+    }
+
+    public void SetContent(ContentPresenter view, NotchCodexStatus? status)
+    {
+        if (status == null)
+        {
+            _current = null;
+            UpdateWorkAnimation();
+            _glyphs = null;
+            _rotation = null;
+            return;
+        }
+
+        var glyphs = (Grid)view.ContentTemplate.FindName("CodexGlyphs", view);
+        if (glyphs != _glyphs)
+        {
+            _glyphs = glyphs;
+            _current = null;
+            _rotation = new RotateTransform();
+            var mark = (FrameworkElement)view.ContentTemplate.FindName("Working", view);
+            mark.RenderTransform = new TransformGroup { Children = { _rotation, _markScale } };
+        }
+
+        var previous = _current;
+        _current = status;
+        var animate = previous != null && _shown && status.Speed > 0;
+        // Ease back to center when the last visible count goes away.
+        if (animate && status.Label.Length == 0 && view.ActualWidth > view.DesiredSize.Width)
+        {
+            var shift = new TranslateTransform();
+            glyphs.RenderTransform = shift;
+            shift.BeginAnimation(TranslateTransform.XProperty, Tween((view.DesiredSize.Width - view.ActualWidth) / 2, 0, 230));
+        }
+        else if (!animate || status.Label.Length > 0) glyphs.RenderTransform = Transform.Identity;
+
+        // A second completion needs a fresh hold, but a style change keeps the current one.
+        if (previous?.Glyph == status.Glyph && previous.Speed == status.Speed &&
+            (status.Glyph != CodexGlyph.Done || previous.Remaining == status.Remaining))
+            return;
+        UpdateWorkAnimation();
+        var shrink = animate && previous?.Glyph == CodexGlyph.Working && status.Glyph != CodexGlyph.Working
+            ? Tween(1, 0.72, 150) : null;
+        _markScale.BeginAnimation(ScaleTransform.ScaleXProperty, shrink);
+        _markScale.BeginAnimation(ScaleTransform.ScaleYProperty, shrink);
+        foreach (FrameworkElement part in glyphs.Children)
+        {
+            var selected = part.Name == status.Glyph.ToString();
+            var opacity = part.Opacity;
+            part.Opacity = selected ? 1 : 0;
+            // Finish the check's fade before replacing its number with the new working count.
+            if (part.Name == "Done" && selected && animate && status.Remaining > 0)
+                part.BeginAnimation(UIElement.OpacityProperty, CheckOpacity(opacity, status.Speed));
+            else
+                part.BeginAnimation(UIElement.OpacityProperty, animate && opacity != part.Opacity &&
+                    !(part.Name == "Done" && status.Glyph == CodexGlyph.Working)
+                    ? Tween(opacity, part.Opacity, selected ? 200 : 150) : null);
+
+            if (part is Path { Name: "Done" } check)
+                check.BeginAnimation(Shape.StrokeDashOffsetProperty, animate && selected ? Tween(9, 0, 300) : null);
+            if (part.Name == "Working") continue;
+            part.RenderTransformOrigin = new Point(0.5, 0.5);
+            var scale = new ScaleTransform();
+            part.RenderTransform = scale;
+            if (!animate || !selected) continue;
+            var enter = Tween(0.78, 1, 230);
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, enter);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, enter);
+        }
+    }
+
+    private DoubleAnimation Tween(double from, double to, int milliseconds) =>
+        new(from, to, TimeSpan.FromMilliseconds(milliseconds / _current!.Speed))
+        {
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.Stop
+        };
+
+    private static DoubleAnimationUsingKeyFrames CheckOpacity(double from, double speed)
+    {
+        var end = NotchCodexStatus.ResultMilliseconds;
+        var animation = new DoubleAnimationUsingKeyFrames();
+        animation.KeyFrames.Add(new LinearDoubleKeyFrame(from, TimeSpan.Zero));
+        animation.KeyFrames.Add(new LinearDoubleKeyFrame(1, TimeSpan.FromMilliseconds(200 / speed)));
+        animation.KeyFrames.Add(new LinearDoubleKeyFrame(1, TimeSpan.FromMilliseconds(end - 150 / speed)));
+        animation.KeyFrames.Add(new LinearDoubleKeyFrame(0, TimeSpan.FromMilliseconds(end)));
+        return animation;
+    }
+
+    private void UpdateWorkAnimation()
+    {
+        if (_rotation == null) return;
+        // Hold the outgoing mark at its current pose while it fades.
+        var freeze = _shown && _current is { Glyph: not CodexGlyph.Working, Speed: > 0 };
+        _rotation.Angle = freeze ? _rotation.Angle : 0;
+        _rotation.BeginAnimation(RotateTransform.AngleProperty, null);
+        if (!_shown || _current is not { Glyph: CodexGlyph.Working, Speed: > 0 } status) return;
+        _rotation.BeginAnimation(RotateTransform.AngleProperty, CreateRotation(status.Speed));
+    }
+
+    internal static DoubleAnimationUsingKeyFrames CreateRotation(double speed)
+    {
+        var cycle = new DoubleAnimationUsingKeyFrames
+        {
+            Duration = TimeSpan.FromSeconds(2.8),
+            SpeedRatio = speed,
+            IsCumulative = true,
+            RepeatBehavior = RepeatBehavior.Forever
+        };
+        cycle.KeyFrames.Add(new EasingDoubleKeyFrame(60, TimeSpan.FromSeconds(1.2),
+            new SineEase { EasingMode = EasingMode.EaseInOut }));
+        return cycle;
+    }
+}

@@ -11,6 +11,8 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Xml.Linq;
 
 internal static class ClockTemplateChecks
@@ -28,12 +30,15 @@ internal static class ClockTemplateChecks
             Enum.Parse(warningType, percent <= 10 ? "Critical" : "Low"))!;
         object Emoji(string id, int order) => Activator.CreateInstance(component, id,
             Enum.Parse(side, "Left"), order, 28d, "NotchEmojiTemplate")!;
-        var items = Array.CreateInstance(component, 3);
+        var items = Array.CreateInstance(component, 4);
         items.SetValue(Emoji("outer", 1), 0);
         items.SetValue(Activator.CreateInstance(Model("NotchBattery")), 1);
         var preview = Emoji("preview", 0);
         component.GetProperty("PreviewOnly")!.SetValue(preview, true);
         items.SetValue(preview, 2);
+        var codex = Activator.CreateInstance(component, "codex", Enum.Parse(side, "Left"), 10, 48d, "NotchCodexTemplate")!;
+        component.GetProperty("PreviewOnly")!.SetValue(codex, true);
+        items.SetValue(codex, 3);
         var layoutType = Model("NotchLayout");
         var layout = Activator.CreateInstance(layoutType, [items])!;
         var hostWidth = (int)layoutType.GetProperty("HostWidth")!.GetValue(layout)!;
@@ -254,6 +259,106 @@ internal static class ClockTemplateChecks
         CheckColor(Battery(17), 17, "NotchWarning");
         CheckColor(Battery(5), 5, "NotchCritical");
         CheckColor(plugged, 90, "NotchSecondary");
+        Set("battery", null, 0);
+        var normalReservation = Reservation();
+        var codexSlot = slots[3];
+        object Status(string glyph, int count, bool badge, double speed = 0, int? before = null) =>
+            Activator.CreateInstance(Model("NotchCodexStatus"), Enum.Parse(Model("CodexGlyph"), glyph),
+                count, badge, speed, before)!;
+        var motion = Model("NotchCodexMotion");
+        var createRotation = motion.GetMethod("CreateRotation", BindingFlags.Static | BindingFlags.NonPublic)!;
+        double SampleAt(DoubleAnimationUsingKeyFrames animation, int milliseconds)
+        {
+            var clock = animation.CreateClock();
+            clock.Controller!.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(milliseconds), TimeSeekOrigin.BeginTime);
+            var value = animation.GetCurrentValue(0d, 0d, clock);
+            clock.Controller.Remove();
+            return value;
+        }
+        var spin = (DoubleAnimationUsingKeyFrames)createRotation.Invoke(null, [1d])!;
+        if (Math.Abs(SampleAt(spin, 600) - 30) > 0.01 || Math.Abs(SampleAt(spin, 1200) - 60) > 0.01 ||
+            Math.Abs(SampleAt(spin, 2700) - 60) > 0.01 || SampleAt(spin, 100) >= 5 ||
+            SampleAt(spin, 1100) <= 55 || Math.Abs(SampleAt(spin, 3400) - 90) > 0.01)
+            throw new Exception("Unexpected Codex rotation.");
+        var checkOpacity = motion.GetMethod("CheckOpacity", BindingFlags.Static | BindingFlags.NonPublic)!;
+        foreach (var speed in new[] { 0.25, 1, 3 })
+        {
+            var fade = (DoubleAnimationUsingKeyFrames)checkOpacity.Invoke(null, [0d, speed])!;
+            if (SampleAt(fade, 1000) != 1 || SampleAt(fade, 1980) is <= 0 or >= 1 || SampleAt(fade, 2000) != 0)
+                throw new Exception("The check should disappear before the working count changes.");
+        }
+        T Part<T>(string name) where T : FrameworkElement => (T)codexSlot.ContentTemplate.FindName(name, codexSlot);
+        foreach (var badge in new[] { false, true })
+        {
+            Set("codex", Status("Working", 12, badge));
+            Set("battery", Battery(17));
+            Run(45);
+            Check(192, -5, 17, 1);
+            if (Part<System.Windows.Shapes.Path>("Working").Data.Bounds.IsEmpty ||
+                Part<TextBlock>("Count").Text != "9+" || Part<TextBlock>("Count").FontSize != (badge ? 9 : 12))
+                throw new Exception("Missing mark or wrong count style.");
+            var back = Part<Border>("CountBack");
+            var glyphs = Part<Grid>("CodexGlyphs");
+            if ((Left(back) < Left(glyphs) + glyphs.ActualWidth) != badge ||
+                back.TranslatePoint(new Point(0, back.ActualHeight), surface).Y > 24)
+                throw new Exception("Count placement or bottom edge incorrect.");
+            foreach (var (glyph, value, label, brush) in new[] {
+                ("Done", 2, "2", "NotchSuccess"), ("Stopped", 0, "", "NotchSecondary"),
+                ("Failed", 0, "", "NotchCritical"), ("Quota", 18, "18%", "NotchWarning"),
+                ("Quota", 5, "5%", "NotchCritical"), ("Working", 1, "", "NotchPrimary") })
+            {
+                Set("codex", Status(glyph, value, badge));
+                Check(192, -5, 17, 1);
+                var icon = Part<FrameworkElement>(glyph);
+                var part = icon is Grid group ? (System.Windows.Shapes.Shape)group.Children[0] : (System.Windows.Shapes.Shape)icon;
+                if (icon.Opacity != 1 || (part.Fill ?? part.Stroke) != surface.FindResource(brush) ||
+                    Part<TextBlock>("Count").Text != label ||
+                    (Part<Border>("CountBack").Visibility == Visibility.Visible) != (label.Length != 0))
+                    throw new Exception($"Unexpected Codex state {glyph} / {label}.");
+            }
+            foreach (var (kind, oldCount, left, expected) in new[] {
+                ("Working", 0, 3, "3"), ("Done", 3, 2, "3"), ("Working", 3, 2, "2"), ("Done", 2, 1, "2"),
+                ("Working", 2, 1, ""), ("Done", 1, 0, ""), ("Done", 3, 0, "3"),
+                ("Stopped", 3, 2, "2"), ("Failed", 3, 2, "2") })
+            {
+                Set("codex", Status(kind, left, badge, before: oldCount));
+                Check(192, -5, 17, 1);
+                if (Part<TextBlock>("Count").Text != expected)
+                    throw new Exception($"Incorrect count for {kind}, {left} remaining.");
+            }
+            Set("codex", null);
+            Set("battery", null);
+            Run(40);
+            Check(88, 0, null, 0);
+        }
+        move.Invoke(view, [1d]);
+        Set("codex", Status("Working", 3, false, 1), 0);
+        Check(136, 24, null, 1);
+        var mark = Part<FrameworkElement>("Working");
+        var transforms = (TransformGroup)mark.RenderTransform;
+        var rotation = (RotateTransform)transforms.Children[0];
+        if (!rotation.HasAnimatedProperties || transforms.Children.OfType<TranslateTransform>().Any())
+            throw new Exception("The working mark should rotate in place.");
+        Set("codex", Status("Working", 3, true, 1));
+        Frame();
+        if (!rotation.HasAnimatedProperties || transforms != Part<FrameworkElement>("Working").RenderTransform)
+            throw new Exception("Badge switch interrupted the working icon.");
+        move.Invoke(view, [0d]);
+        if (rotation.HasAnimatedProperties) throw new Exception("Hidden notch kept rotating.");
+        move.Invoke(view, [1d]);
+        Set("codex", Status("Done", 2, true, 1, before: 3));
+        Frame();
+        if (rotation.HasAnimatedProperties || !transforms.Children[1].HasAnimatedProperties ||
+            !Part<FrameworkElement>("Done").HasAnimatedProperties || Part<TextBlock>("Count").Text != "3")
+            throw new Exception("Working mark did not hand off to the check.");
+        Set("codex", Status("Working", 2, true, 0));
+        Frame();
+        if (rotation.HasAnimatedProperties || mark.Opacity != 1 ||
+            Part<FrameworkElement>("Done").Opacity != 0 || Part<TextBlock>("Count").Text != "2")
+            throw new Exception("Disabling animations did not settle the icon.");
+        Set("codex", null, 0);
+        Check(88, 0, null, 0);
+        if (Reservation() != normalReservation) throw new Exception("Codex preview changed daily clearance.");
         Console.WriteLine("Clock template, content, side ordering, reversals and animation checks passed.");
     }
 }

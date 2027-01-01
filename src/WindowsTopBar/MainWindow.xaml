@@ -41,6 +41,58 @@
                     <DataTemplate x:Key="NotchEmojiTemplate">
                         <TextBlock Text="{Binding}" FontFamily="Segoe UI Emoji" FontSize="14" Foreground="{StaticResource NotchWarning}" />
                     </DataTemplate>
+                    <DataTemplate x:Key="NotchCodexTemplate">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Height="22"
+                                    TextElement.Foreground="{StaticResource NotchSecondary}"
+                                    TextElement.FontSize="12" TextElement.FontWeight="SemiBold">
+                            <Grid x:Name="CodexGlyphs" Width="16" Height="16" VerticalAlignment="Center">
+                                <Path x:Name="Working" Data="{Binding Mark}" Stretch="Uniform"
+                                      Fill="{StaticResource NotchPrimary}" RenderTransformOrigin="0.5,0.5" />
+                                <Path x:Name="Done" Opacity="0" Data="M2,8 L6.1,12.1 14,3.8"
+                                      Stroke="{StaticResource NotchSuccess}" StrokeThickness="2"
+                                      StrokeDashArray="9 9" StrokeLineJoin="Round"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeDashCap="Round" />
+                                <Rectangle x:Name="Stopped" Opacity="0" Width="10" Height="10"
+                                           RadiusX="2.2" RadiusY="2.2" Fill="{StaticResource NotchSecondary}" />
+                                <Grid x:Name="Failed" Opacity="0">
+                                    <Ellipse Margin="1" StrokeThickness="1.5" Stroke="{StaticResource NotchCritical}" />
+                                    <Path Data="M8,4.6 V8.4 M8,11.25 V11.35" StrokeThickness="1.8"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          Stroke="{StaticResource NotchCritical}" />
+                                </Grid>
+                                <Path x:Name="Quota" Opacity="0"
+                                      Data="M2.8,12.1 A6.6,6.6 0 1 1 13.2,12.1 M8,9 L4.5,7.8 M8,2.4 V3.6 M12.7,5.1 L11.9,5.9"
+                                      Stroke="{StaticResource NotchWarning}" StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                            </Grid>
+                            <Border x:Name="CountBack" Margin="4,0,0,0" VerticalAlignment="Center">
+                                <TextBlock x:Name="Count" Text="{Binding Label}" FontFamily="Segoe UI"
+                                           Typography.NumeralAlignment="Tabular" TextAlignment="Center" />
+                            </Border>
+                        </StackPanel>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Label}" Value="">
+                                <Setter TargetName="CountBack" Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding ShowBadge}" Value="True">
+                                <Setter TargetName="CountBack" Property="Margin" Value="-5,9,0,0" />
+                                <Setter TargetName="CountBack" Property="Background" Value="{StaticResource NotchBackground}" />
+                                <Setter TargetName="CountBack" Property="CornerRadius" Value="5" />
+                                <Setter TargetName="CountBack" Property="MinWidth" Value="10" />
+                                <Setter TargetName="CountBack" Property="Padding" Value="1,0" />
+                                <Setter TargetName="Count" Property="FontSize" Value="9" />
+                                <Setter TargetName="Count" Property="FontWeight" Value="Bold" />
+                                <Setter TargetName="Count" Property="Foreground" Value="{StaticResource NotchPrimary}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding LowQuota}" Value="True">
+                                <Setter TargetName="Count" Property="Foreground" Value="{StaticResource NotchWarning}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding CriticalQuota}" Value="True">
+                                <Setter TargetName="Count" Property="Foreground" Value="{StaticResource NotchCritical}" />
+                                <Setter TargetName="Quota" Property="Stroke" Value="{StaticResource NotchCritical}" />
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
                     <DataTemplate x:Key="NotchBatteryTemplate">
                         <StackPanel x:Name="NotchBattery" Orientation="Horizontal" TextElement.Foreground="{StaticResource NotchSecondary}"
                                     TextElement.FontSize="12" TextElement.FontWeight="SemiBold">
