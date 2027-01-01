@@ -37,7 +37,7 @@ internal static class ClockTemplateChecks
         component.GetProperty("PreviewOnly")!.SetValue(preview, true);
         items.SetValue(preview, 2);
         var codex = Activator.CreateInstance(component, "codex", Enum.Parse(side, "Left"), 10, 48d, "NotchCodexTemplate")!;
-        component.GetProperty("PreviewOnly")!.SetValue(codex, true);
+        component.GetProperty("ReserveOnDemand")!.SetValue(codex, true);
         items.SetValue(codex, 3);
         items.SetValue(Activator.CreateInstance(Model("NotchCodexWindow")), 4);
         var layoutType = Model("NotchLayout");
@@ -434,6 +434,8 @@ internal static class ClockTemplateChecks
         move.Invoke(view, [1d]);
         Set("codex", Status("Working", 3, false, 1), 0);
         Check(136, 24, null, 1);
+        if (Reservation() <= normalReservation || Reservation() >= hostWidth)
+            throw new Exception("Live Codex should reserve only its own space.");
         var mark = Part<FrameworkElement>("Working");
         var transforms = (TransformGroup)mark.RenderTransform;
         var rotation = (RotateTransform)transforms.Children[0];

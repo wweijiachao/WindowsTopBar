@@ -49,7 +49,12 @@ public partial class MainWindow
     {
         if (_closing || _floatingWindow is null) return;
         _previewingClock = state != NotchPreview.Real;
-        var codex = state == NotchPreview.Codex ? _clockPreview?.Codex : null;
+        var codex = state switch
+        {
+            NotchPreview.Real => LiveCodex,
+            NotchPreview.Codex => _clockPreview?.Codex,
+            _ => null
+        };
         _floatingWindow.SetNotchContent("codex", codex);
         _floatingWindow.SetNotchContent("codexWindow", codex?.Quota);
         _floatingWindow.SetNotchContent("preview", state is NotchPreview.Left or NotchPreview.Both ? "⭐" : null);

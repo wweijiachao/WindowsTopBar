@@ -11,7 +11,7 @@ namespace WindowsTopBar;
 internal sealed partial class FloatingWindow
 {
     private readonly NotchLayout _notch = new(new NotchBattery(),
-        new NotchComponent("codex", NotchSide.Left, 10, 48, "NotchCodexTemplate") { PreviewOnly = true },
+        new NotchComponent("codex", NotchSide.Left, 10, 48, "NotchCodexTemplate") { ReserveOnDemand = true },
         new NotchCodexWindow(),
         new NotchComponent("preview", NotchSide.Left, 0, 28, "NotchEmojiTemplate") { PreviewOnly = true });
     private NotchView? _notchView;
@@ -107,8 +107,10 @@ internal sealed partial class FloatingWindow
     public void SetNotchContent(string id, object? content)
     {
         var previousWidth = _notch.TargetWidth;
+        var reservation = _notch.ReservedWidth;
         if (!_notch.Set(id, content, ClockSeconds(), _reveal.Shown ? _speed : 0, _bounce)) return;
-        if (previousWidth != _notch.TargetWidth && _avoidance is not null) PositionClock(_clockPanel);
+        if (reservation != _notch.ReservedWidth || (previousWidth != _notch.TargetWidth && _avoidance is not null))
+            PositionClock(_clockPanel);
         UpdateClockFrame();
     }
 

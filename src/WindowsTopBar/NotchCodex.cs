@@ -40,6 +40,7 @@ internal sealed record NotchCodexStatus(CodexGlyph Glyph, int Remaining, bool Co
 {
     public CodexQuota? Quota { get; init; }
     public const int ResultMilliseconds = 2000;
+    public const int StopMilliseconds = 1200;
     // Keep the label stable through the check, even when changing style mid-transition.
     public int DisplayCount => Glyph == CodexGlyph.Done ? PreviousCount ?? Remaining : Remaining;
 

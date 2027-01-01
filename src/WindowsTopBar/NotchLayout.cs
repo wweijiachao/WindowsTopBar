@@ -7,6 +7,7 @@ internal class NotchComponent(string id, NotchSide side, int order, double width
 {
     public string Id { get; } = id;
     public bool PreviewOnly { get; init; }
+    public bool ReserveOnDemand { get; init; }
     public NotchSide Side { get; } = side;
     public int Order { get; } = order;
     public double MaxWidth { get; } = width;
@@ -87,7 +88,9 @@ internal sealed class NotchLayout
     public IReadOnlyList<NotchComponent> Items { get; }
     public int HostWidth { get; }
     private readonly int _normalWidth;
-    public int ReservedWidth => Items.Any(item => item.PreviewOnly && item.Visible) ? HostWidth : _normalWidth;
+    private readonly int _activeWidth;
+    public int ReservedWidth => Items.Any(item => item.PreviewOnly && item.Visible) ? HostWidth :
+        Items.Any(item => item.ReserveOnDemand && item.Visible) ? _activeWidth : _normalWidth;
     public double Width { get; private set; } = BaseWidth;
     public double TargetWidth { get; private set; } = BaseWidth;
     public double TimeOffset { get; private set; }
@@ -98,7 +101,8 @@ internal sealed class NotchLayout
         Items = components.OrderBy(item => item.Order).ToArray();
         // Round each side up so the clock can stay centered on whole pixels at 100% DPI.
         HostWidth = ReserveWidth(components);
-        _normalWidth = ReserveWidth(components.Where(item => !item.PreviewOnly));
+        _activeWidth = ReserveWidth(components.Where(item => !item.PreviewOnly));
+        _normalWidth = ReserveWidth(components.Where(item => !item.PreviewOnly && !item.ReserveOnDemand));
     }
 
     private static int ReserveWidth(IEnumerable<NotchComponent> items)

@@ -1,6 +1,58 @@
-# Codex 状态数据源验证
+# Codex 工作状态接入与验证
 
-本阶段只验证数据源和本地事件转发。顶栏没有注册 Codex 组件或启动后台服务。测试环境为 Windows、Codex 桌面包 `26.1218.14179.0`、内置 CLI `0.180.0-alpha.5.1` 和 .NET SDK `10.0.404`。
+## 顶栏接入
+
+顶栏与命令 Hook 共用 `WindowsTopBar.exe`。正常启动顶栏并开启顶部时钟。Codex 每次触发命令时使用 `--codex-hook` 启动无窗口转发进程。原始标准输入可能包含提示词或回答，转发进程仅提取事件名、会话标识、轮次标识，不记录原始输入，也不打开会话文件。命名管道限当前用户，连接等待最多 150 毫秒，顶栏未运行时静默退出。一个用户只需运行一个顶栏实例。
+
+### 用户级配置
+
+跨项目使用时，先将支持 `--codex-hook` 的 Release 放到固定安装目录，启动该目录的顶栏。把下方示例的 `$exe` 改为安装目录中可执行文件的绝对路径，将两处 `.codex/hooks.json` 都改为用户配置文件路径。设置了 `CODEX_HOME` 时使用该目录下的 `hooks.json`，否则 Windows 默认路径为 `%USERPROFILE%\.codex\hooks.json`。已有配置只合并相应命令，保留其他 Hook。
+
+迁移时停用原项目中同一组顶栏命令，避免重复触发。打开 Codex 设置中的 Hooks，核对来源为用户级、程序路径和参数正确，再信任四条命令。可在不同项目各新建一个本地对话验证。更新时先退出顶栏，将新版 Release 文件覆盖到相同安装目录后重新启动。命令和路径保持不变时通常无需重写配置。
+
+### 项目配置
+
+在仓库根目录构建 Release 后，检查项目的 `.codex/hooks.json`。如果已有四条指向当前程序的命令，可直接进入信任步骤。以下 PowerShell 示例**仅适用于没有该文件的项目**，路径按当前分支调整。已有文件请手动合并对应事件，保留其他命令和原有 `notify`。本地配置包含绝对路径，已排除在 Git 之外。
+
+```powershell
+$exe = (Resolve-Path 'artifacts/main/bin/WindowsTopBar/release/WindowsTopBar.exe' -ErrorAction Stop).Path
+if (Test-Path -LiteralPath .codex/hooks.json) { throw '已有 Hook，请手动合并' }
+if ($exe -notmatch '^[a-zA-Z0-9:\\._-]+$') { throw '请按本地解释器处理路径引号，见下方 Windows 命令验证' }
+$hooks = [ordered]@{}
+foreach ($name in 'UserPromptSubmit','Stop','Interrupt','SessionEnd') {
+    $hooks[$name] = @(@{ hooks = @(@{
+        type = 'command'
+        command = "$exe --codex-hook"
+        timeout = 2
+        async = $name -ne 'SessionEnd'
+    }) })
+}
+$json = @{ hooks = $hooks } | ConvertTo-Json -Depth 8
+New-Item -Path .codex/hooks.json -ItemType File -Value $json -ErrorAction Stop
+```
+
+在 Codex 的 Hooks 设置中检查并信任上述四条命令。程序路径或参数变化后重新核对。使用加载该项目配置的本地新对话，必要时重新打开项目。云端编排不支持本地命令 Hook。停用时仅移除这四条命令。顶栏自身不会改写 Codex 配置或信任记录。
+
+### 状态与边界
+
+- `UserPromptSubmit` 按会话计数，同一会话再次提交新轮次会替换上一轮。重复提交不增加数量。已结束轮次保留 60 秒用于去重，未配对的结束事件不显示成功。
+- 匹配的 `Stop` 等待 500 毫秒，期间收到中断、新轮次或会话结束会取消这次完成提示。随后对钩保留约 2 秒，多项接连完成时合并提示并保留原计数。[Codex Hook 文档](https://learn.chatgpt.com/docs/hooks)说明其他 Hook 仍可能要求继续，长延迟或遗漏事件会影响判断。绿勾不能证明任务执行成功。
+- `Interrupt` 只结束匹配的轮次，灰色停止提示保留约 1.2 秒。`SessionEnd` 静默清理对应会话，并忽略该会话 2 秒内的迟到投递。没有结束事件的轮次在提交 2 小时后静默清理，超过此时间的长任务可能提前消失。重启顶栏会清空状态，无法回溯之前的任务。
+- 真实任务数显示在图标右侧。预览期间仍更新真实状态，恢复时只显示当前结果。失败和额度仅有模拟预览。
+
+### 验证顶栏
+
+离线检查需先退出顶栏，避免争用管道。只启动带 `--codex-hook` 的无窗口进程，使用合成数据，不调用 Codex。
+
+```powershell
+dotnet run --artifacts-path artifacts/verification/CodexHookChecks --file tests/CodexHookChecks.cs -- artifacts/main/bin/WindowsTopBar/release/WindowsTopBar.dll
+```
+
+手动验证时启动 Release 并信任项目 Hook。在两个本地对话中分别提交请求，确认并行时显示 2。等待一个自然结束，观察对钩保留 2 后恢复单任务图标。手动中断另一个，确认停止提示后收起。再在工作期间切到模拟状态，关闭预览检查是否恢复最新真实状态。
+
+## 第一阶段数据源记录
+
+以下为接入前的独立探针记录。测试环境为 Windows、Codex 桌面包 `26.1218.14179.0`、内置 CLI `0.180.0-alpha.5.1` 和 .NET SDK `10.0.404`。使用上方顶栏接入方式时无需另行安装探针。
 
 ## 只读验证结果
 

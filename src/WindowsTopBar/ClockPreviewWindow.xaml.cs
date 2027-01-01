@@ -125,7 +125,7 @@ public partial class ClockPreviewWindow : Window
     private async Task ShowResultAsync(CodexGlyph result, int remaining, CancellationToken token)
     {
         ShowCodex(result, remaining);
-        await Task.Delay(result == CodexGlyph.Stopped ? 1200 : NotchCodexStatus.ResultMilliseconds, token);
+        await Task.Delay(result == CodexGlyph.Stopped ? NotchCodexStatus.StopMilliseconds : NotchCodexStatus.ResultMilliseconds, token);
         if (remaining > 0) ShowCodex(CodexGlyph.Working, remaining);
         else SetState(ShowBattery ? NotchPreview.Low : NotchPreview.Empty);
     }

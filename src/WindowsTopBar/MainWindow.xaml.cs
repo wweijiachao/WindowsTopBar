@@ -123,6 +123,7 @@ public partial class MainWindow : Window
         _usageSystemEvents = new UsageSystemEvents(_source.Handle);
         _usageReminder.SetEnabled(_settings.UsageReminderEnabled, UsageSystemEvents.AwakeMilliseconds);
         _floatingWindow = new FloatingWindow(_source.Handle);
+        StartCodex();
         _floatingWindow.ForegroundBoundsChanged += QueueFullscreenCheck;
         _settingsWatcher = new SettingsWatcher(AppearanceSettings.FilePath,
             new DispatcherSynchronizationContext(Dispatcher), ApplySettings);
@@ -138,6 +139,8 @@ public partial class MainWindow : Window
         }
 
         _closing = true;
+        _codexTimer.Stop();
+        _codexTimer.Tick -= CodexTimer_Tick;
         _clockPreview?.Close();
         _settingsWatcher?.Dispose();
         IsMouseCaptureWithinChanged -= Window_MouseCaptureChanged;
@@ -1162,6 +1165,7 @@ public partial class MainWindow : Window
         ClockText.Visibility = _settings.TopClockEnabled ? Visibility.Collapsed : Visibility.Visible;
         _floatingWindow?.ConfigureClock(_settings.TopClockEnabled ? (DataTemplate)FindResource("TopClockTemplate") : null,
             _settings.TopClockHideNearPointer, _settings.TopClockAvoidTopmost);
+        RefreshCodex();
         RefreshClock(this, EventArgs.Empty);
         ApplyLayout();
     }
@@ -1266,6 +1270,7 @@ public partial class MainWindow : Window
         var messengerFlashChanged = updated.CollapsedMessengerFlashEnabled != _settings.CollapsedMessengerFlashEnabled;
         _settings = updated;
         _floatingWindow?.SetClockAnimation(updated.TopClockAnimationSpeed, updated.TopClockAnimationBounce);
+        RefreshCodex();
         var now = UsageSystemEvents.AwakeMilliseconds;
         _usageReminder.SetEnabled(_settings.UsageReminderEnabled, now);
         UpdateUsageReminder(now);

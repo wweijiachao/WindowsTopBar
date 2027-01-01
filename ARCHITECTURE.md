@@ -1,6 +1,6 @@
 # WindowsTopBar 架构
 
-解决方案包含一个 WPF 应用项目。应用通过 `StartupUri` 打开主窗口，随主窗口关闭退出。XAML 定义控件和样式，窗口代码负责交互、生命周期与模块协调，系统调用由各功能模块封装。 [应用入口](src/WindowsTopBar/App.xaml) · [主窗口布局](src/WindowsTopBar/MainWindow.xaml) · [窗口代码](src/WindowsTopBar/MainWindow.xaml.cs)
+解决方案包含一个 WPF 应用项目。[程序入口](src/WindowsTopBar/App.xaml.cs)在收到 `--codex-hook` 参数时只执行无窗口转发。正常启动通过 `StartupUri` 打开主窗口，随主窗口关闭退出。XAML 定义控件和样式，窗口代码负责交互、生命周期与模块协调，系统调用由各功能模块封装。 [应用入口](src/WindowsTopBar/App.xaml) · [主窗口布局](src/WindowsTopBar/MainWindow.xaml) · [窗口代码](src/WindowsTopBar/MainWindow.xaml.cs)
 
 ## 模块职责
 
@@ -41,7 +41,8 @@
 
 ## 事件与刷新
 
-- [Codex 预览](src/WindowsTopBar/NotchCodex.cs)仅由[预览面板](src/WindowsTopBar/ClockPreviewWindow.xaml.cs)提供模拟状态。播放、手动切换和关闭面板共用取消机制，改变数字位置不会中断演示。完成时保留提示前的显示数量，后续操作按实际剩余数处理。图标复用程序集内嵌的矢量资源，使用 WPF 动画控制 60° 间歇旋转、淡入淡出和对钩描边。隐藏刘海或移除组件时终止循环动画。额度预览由 `CodexQuota.Select` 选出一个低额度周期，左侧独立的周期标签与仪表共用该结果。`NotchCodexWindow` 按周期提供目标宽度，`NotchLayout` 在逐帧回调中平滑调整占位，宿主窗口按最大宽度预留空间。没有 Codex 进程、Hook 或额度查询。
+- [Codex Hook](src/WindowsTopBar/CodexHook.cs)在短进程中从标准输入提取事件名、会话和轮次标识，经限当前用户的本机命名管道发送。主进程异步接收并校验，连接失败仅影响监测。[主窗口](src/WindowsTopBar/MainWindow.Codex.cs)在 UI 线程更新[活动会话](src/WindowsTopBar/CodexActivity.cs)，仅在有待处理的截止时间时启动计时器。退出时取消监听并停止计时。标识只保留在内存中，不访问会话文件，不启动 App Server。
+- [Codex 刘海组件](src/WindowsTopBar/NotchCodex.cs)复用内嵌矢量标记和 WPF 动画。真实与模拟状态共用 60° 间歇旋转、淡入淡出和对钩描边。隐藏刘海或移除组件时终止循环动画。[预览面板](src/WindowsTopBar/ClockPreviewWindow.xaml.cs)临时覆盖显示，结束后恢复最新真实状态。额度仅由预览提供，`CodexQuota.Select` 选出一个低额度周期，`NotchCodexWindow` 提供目标宽度，`NotchLayout` 平滑调整占位。
 
 - 使用提醒复用 2 秒状态计时器。锁屏、熄屏和睡眠通过系统事件即时更新。手动休息经过 5 秒缓冲后，才在刷新周期内检查最近的键鼠活动。退出时释放计时器、消息钩子和系统订阅，取消待执行的定位和外观刷新。
 - 主题或系统设置改变时刷新外观。旧配置键 `AcrylicEnabled` 映射到 `TranslucentBackground`，控制自绘底色的不透明度，不再调用 DWM 设置亚克力或圆角。高对比度使用系统实色，移除阴影层。
