@@ -22,6 +22,8 @@ Type Model(string name) => assembly.GetType("WindowsTopBar." + name, true)!;
 var signal = Model("CodexSignal");
 var activity = Model("CodexActivity");
 object monitor = Activator.CreateInstance(activity)!;
+var ended = new System.Collections.Generic.List<long>();
+activity.GetEvent("TurnEnded")!.AddEventHandler(monitor, new Action<long>(ended.Add));
 void Receive(long now, string name, string session, string? turn) =>
     activity.GetMethod("Receive")!.Invoke(monitor, [Activator.CreateInstance(signal, name, session, turn), now]);
 void Start(long now, string session, string turn) => Receive(now, "UserPromptSubmit", session, turn);
@@ -78,6 +80,8 @@ Check(10000, "Working", 1);
 Check(7_209_000);
 Check(7_269_001);
 if (activity.GetProperty("NextDeadline")!.GetValue(monitor) != null) throw new Exception("Idle timer not released.");
+if (!ended.SequenceEqual(new long[] { 510, 2700, 6700, 6800 }))
+    throw new Exception("Only paired stops and interrupts should trigger quota checks.");
 Console.WriteLine("Activity checks passed.");
 
 if (assembly.EntryPoint?.DeclaringType != Model("Program")) throw new Exception("Missing headless entry point.");

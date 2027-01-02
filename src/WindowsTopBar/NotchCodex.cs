@@ -10,17 +10,28 @@ namespace WindowsTopBar;
 
 internal enum CodexGlyph { Working, Done, Stopped, Failed, Quota }
 
-internal sealed record CodexQuota(string Window, int Remaining)
+internal sealed record CodexQuota(string Window, int Remaining, bool Critical)
 {
-    public bool Critical => Remaining <= 10;
+    public const int HalfPulseMilliseconds = 360;
+    public const int PulseCount = 3;
 
-    public static CodexQuota? Select(int? fiveHour, int? week)
+    public int ReminderMilliseconds(bool repeat, double speed)
+    {
+        var hold = Critical ? (repeat ? 10 : 30) : (repeat ? 5 : 15);
+        var intro = speed == 0 ? 0 : (int)Math.Ceiling(ClockSpring.Duration(true, speed) * 1000)
+            + 2 * PulseCount * HalfPulseMilliseconds;
+        return intro + hold * 1000;
+    }
+
+    public static CodexQuota? Select(int? fiveHour, int? week,
+        int low = AppearanceSettings.DefaultLowCodexQuotaThreshold,
+        int critical = AppearanceSettings.DefaultCriticalCodexQuotaThreshold)
     {
         // Percentages are remaining quota. Prefer the shorter window on ties.
-        static bool Low(int? value) => value is >= 0 and <= 20;
+        bool Low(int? value) => value >= 0 && value <= low;
         if (fiveHour is int hours && Low(hours) && (!Low(week) || hours <= week))
-            return new("5h", hours);
-        return week is int weekly && Low(weekly) ? new("week", weekly) : null;
+            return new("5h", hours, hours <= critical);
+        return week is int weekly && Low(weekly) ? new("week", weekly, weekly <= critical) : null;
     }
 }
 
@@ -43,12 +54,15 @@ internal sealed class NotchCodex : NotchComponent
 
     // Reveal the count with the growing slot, keeping the rotating mark visible.
     protected override double RevealWidth => TargetWidth == MaxWidth ? MaxWidth : 20;
+
+    // When replacing a task, the period label may already be visible beside the fading meter.
+    public override double EntryOffset => Content is NotchCodexStatus { LowQuota: true } ? 24 : base.EntryOffset;
 }
 
 internal sealed class NotchCodexWindow : NotchComponent
 {
     public NotchCodexWindow() : base("codexWindow", NotchSide.Left, 20, 32, "NotchCodexWindowTemplate")
-        => PreviewOnly = true;
+        => ReserveOnDemand = true;
 
     // Segoe UI Semibold at 11 DIP needs about 12 DIP for "5h" and 26 DIP for "week", plus the gap.
     public override double TargetWidth => Content is CodexQuota { Window: "5h" } ? 18 : MaxWidth;
@@ -60,6 +74,7 @@ internal sealed class NotchCodexWindow : NotchComponent
 internal sealed record NotchCodexStatus(CodexGlyph Glyph, int Remaining, bool Corner, double Speed, int? PreviousCount)
 {
     public CodexQuota? Quota { get; init; }
+    public long? ReminderStart { get; init; }
     public const int ResultMilliseconds = 2000;
     public const int StopMilliseconds = 1200;
     // Keep the label stable through the check, even when changing style mid-transition.

@@ -139,6 +139,7 @@ public partial class MainWindow : Window
         }
 
         _closing = true;
+        _codexActivity.TurnEnded -= RequestCodexQuota;
         _codexTimer.Stop();
         _codexTimer.Tick -= CodexTimer_Tick;
         _clockPreview?.Close();
@@ -296,6 +297,7 @@ public partial class MainWindow : Window
             (message == UsageSystemEvents.WmPowerBroadcast && wParam == UsageSystemEvents.PbtApmResumeAutomatic)))
         {
             RefreshClock(this, EventArgs.Empty);
+            UpdateCodex(null);
         }
 
         if (!_closing && message is WmSettingChange or WmThemeChanged)
@@ -1165,7 +1167,7 @@ public partial class MainWindow : Window
         ClockText.Visibility = _settings.TopClockEnabled ? Visibility.Collapsed : Visibility.Visible;
         _floatingWindow?.ConfigureClock(_settings.TopClockEnabled ? (DataTemplate)FindResource("TopClockTemplate") : null,
             _settings.TopClockHideNearPointer, _settings.TopClockAvoidTopmost);
-        RefreshCodex();
+        UpdateCodex(null);
         RefreshClock(this, EventArgs.Empty);
         ApplyLayout();
     }
@@ -1270,7 +1272,7 @@ public partial class MainWindow : Window
         var messengerFlashChanged = updated.CollapsedMessengerFlashEnabled != _settings.CollapsedMessengerFlashEnabled;
         _settings = updated;
         _floatingWindow?.SetClockAnimation(updated.TopClockAnimationSpeed, updated.TopClockAnimationBounce);
-        RefreshCodex();
+        UpdateCodex(null);
         var now = UsageSystemEvents.AwakeMilliseconds;
         _usageReminder.SetEnabled(_settings.UsageReminderEnabled, now);
         UpdateUsageReminder(now);

@@ -88,10 +88,7 @@ internal sealed class NotchLayout
     private const double BaseWidth = 88;
     public IReadOnlyList<NotchComponent> Items { get; }
     public int HostWidth { get; }
-    private readonly int _normalWidth;
-    private readonly int _activeWidth;
-    public int ReservedWidth => Items.Any(item => item.PreviewOnly && item.Visible) ? HostWidth :
-        Items.Any(item => item.ReserveOnDemand && item.Visible) ? _activeWidth : _normalWidth;
+    public int ReservedWidth { get; private set; }
     public double Width { get; private set; } = BaseWidth;
     public double TargetWidth { get; private set; } = BaseWidth;
     public double TimeOffset { get; private set; }
@@ -102,9 +99,11 @@ internal sealed class NotchLayout
         Items = components.OrderBy(item => item.Order).ToArray();
         // Round each side up so the clock can stay centered on whole pixels at 100% DPI.
         HostWidth = ReserveWidth(components);
-        _activeWidth = ReserveWidth(components.Where(item => !item.PreviewOnly));
-        _normalWidth = ReserveWidth(components.Where(item => !item.PreviewOnly && !item.ReserveOnDemand));
+        ReservedWidth = CurrentReservation();
     }
+
+    private int CurrentReservation() => Items.Any(item => item.PreviewOnly && item.Visible) ? HostWidth :
+        ReserveWidth(Items.Where(item => !item.PreviewOnly && (!item.ReserveOnDemand || item.Visible)));
 
     private static int ReserveWidth(IEnumerable<NotchComponent> items)
     {
@@ -115,7 +114,9 @@ internal sealed class NotchLayout
     public bool Set(string id, object? content, double now, double speed, double bounce)
     {
         var item = Items.Single(component => component.Id == id);
+        var visible = item.Visible;
         if (!item.Set(content, now, speed, bounce)) return false;
+        if (visible != item.Visible && (item.PreviewOnly || item.ReserveOnDemand)) ReservedWidth = CurrentReservation();
         Advance(now, bounce);
         return true;
     }

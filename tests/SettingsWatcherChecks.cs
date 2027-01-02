@@ -20,9 +20,12 @@ var path = Path.Combine(folder.FullName, "settings.json");
 var temp = path + ".tmp";
 var delay = 3;
 var updates = 0;
+var quota = (Low: 20, Critical: 10);
 Action<object> apply = value =>
 {
     delay = (int)settings.GetProperty("AutoCollapseDelaySeconds")!.GetValue(value)!;
+    quota = ((int)settings.GetProperty("LowCodexQuotaThreshold")!.GetValue(value)!,
+             (int)settings.GetProperty("CriticalCodexQuotaThreshold")!.GetValue(value)!);
     updates++;
 };
 
@@ -35,9 +38,10 @@ try
 
     File.WriteAllText(path, "{");
     if (queue.RunOne(1100)) throw new Exception("Malformed JSON applied.");
-    File.WriteAllText(temp, """{"AutoCollapseDelaySeconds":9}""");
+    File.WriteAllText(temp, """{"AutoCollapseDelaySeconds":9,"LowCodexQuotaThreshold":30,"CriticalCodexQuotaThreshold":15}""");
     File.Move(temp, path, overwrite: true);
     Expect(9, 2);
+    if (quota != (30, 15)) throw new Exception("Quota limits not reloaded.");
 
     File.WriteAllText(path, """{"AutoCollapseDelaySeconds":11}""");
     var stale = queue.Take();

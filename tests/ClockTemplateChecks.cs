@@ -271,7 +271,7 @@ internal static class ClockTemplateChecks
                 count, badge, speed, before)!;
         var motion = Model("NotchCodexMotion");
         var createRotation = motion.GetMethod("CreateRotation", BindingFlags.Static | BindingFlags.NonPublic)!;
-        double SampleAt(DoubleAnimationUsingKeyFrames animation, int milliseconds)
+        double SampleAt(DoubleAnimationBase animation, int milliseconds)
         {
             var clock = animation.CreateClock();
             clock.Controller!.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(milliseconds), TimeSeekOrigin.BeginTime);
@@ -280,6 +280,18 @@ internal static class ClockTemplateChecks
             return value;
         }
         var spin = (DoubleAnimationUsingKeyFrames)createRotation.Invoke(null, [1d])!;
+        var pulse = (DoubleAnimation)viewType.GetMethod("CreateQuotaPulse", BindingFlags.Static | BindingFlags.NonPublic)!
+            .Invoke(null, [1d])!;
+        if (pulse.BeginTime != TimeSpan.FromMilliseconds(380) || pulse.RepeatBehavior.Count != 3 ||
+            !pulse.AutoReverse || pulse.FillBehavior != FillBehavior.Stop || pulse.EasingFunction is not SineEase)
+            throw new Exception("Quota pulse timing or easing changed.");
+        for (var i = 0; i < 3; i++)
+        {
+            // SeekAlignedToLastTick measures time relative to BeginTime.
+            var pulseStart = 720 * i;
+            if (Math.Abs(SampleAt(pulse, pulseStart + 360) - 0.45) > 0.001 || SampleAt(pulse, pulseStart + 719) < 0.99)
+                throw new Exception("Quota pulse did not dim and recover.");
+        }
         if (Math.Abs(SampleAt(spin, 600) - 30) > 0.01 || Math.Abs(SampleAt(spin, 1200) - 60) > 0.01 ||
             Math.Abs(SampleAt(spin, 2700) - 60) > 0.01 || SampleAt(spin, 100) >= 5 ||
             SampleAt(spin, 1100) <= 55 || Math.Abs(SampleAt(spin, 3400) - 90) > 0.01)
@@ -356,7 +368,7 @@ internal static class ClockTemplateChecks
             Check(88, 0, null, 0);
         }
         var selectQuota = Model("CodexQuota").GetMethod("Select")!;
-        object? SelectQuota(int? hours, int? week) => selectQuota.Invoke(null, [hours, week]);
+        object? SelectQuota(int? hours, int? week) => selectQuota.Invoke(null, [hours, week, Type.Missing, Type.Missing]);
         if (SelectQuota(null, null) != null || SelectQuota(21, 80) != null || SelectQuota(-1, null) != null)
             throw new Exception("Unknown or healthy quota produced a warning.");
         void SetQuota(int? hours, int? week, double speed = 1)
@@ -368,6 +380,23 @@ internal static class ClockTemplateChecks
             Set("codex", status, speed);
             Set("codexWindow", quota, speed);
         }
+        var alert = Status("Quota", 18, false, 1);
+        var warning = SelectQuota(18, null);
+        alert.GetType().GetProperty("Quota")!.SetValue(alert, warning);
+        alert.GetType().GetProperty("ReminderStart")!.SetValue(alert, 1L);
+        Set("codex", alert, 0);
+        Set("codexWindow", warning, 0);
+        Frame();
+        if (!codexSlot.HasAnimatedProperties || !slots[4].HasAnimatedProperties || time.HasAnimatedProperties ||
+            slots.Single(slot => slot.ContentTemplate == surface.FindResource("NotchBatteryTemplate")).HasAnimatedProperties)
+            throw new Exception("Pulse should target both parts of the quota reminder only.");
+        Set("codex", Status("Working", 1, false), 0);
+        Set("codexWindow", null, 0);
+        Frame();
+        if (codexSlot.HasAnimatedProperties || slots[4].HasAnimatedProperties)
+            throw new Exception("Pulse continued during work.");
+        Set("codex", null, 0);
+        Frame();
         foreach (var (hours, week, expected, label, brush) in new (int?, int?, string, string, string)[] {
             (18, null, "5h", "18%", "NotchWarning"), (null, 5, "week", "5%", "NotchCritical"),
             (8, 16, "5h", "8%", "NotchCritical"), (18, 11, "week", "11%", "NotchWarning"),
@@ -401,6 +430,30 @@ internal static class ClockTemplateChecks
         foreach (var strength in new[] { 0d, 0.25, 0.4 })
         {
             bounce = strength;
+            SetQuota(null, 5, 0);
+            Check(168, 40, null, 2);
+            var quotaReservation = Reservation();
+            Set("codex", Status("Working", 1, false));
+            Set("codexWindow", null);
+            Run(45);
+            CheckTask(20, false);
+            if (Reservation() >= quotaReservation) throw new Exception("Quota space not released during work.");
+            Set("codex", Status("Done", 0, false, before: 1));
+            Run(45);
+            CheckTask(20, false);
+            SetQuota(null, 5);
+            Run(45);
+            Check(168, 40, null, 2);
+            Set("codex", Status("Stopped", 0, false));
+            Set("codexWindow", null);
+            Set("battery", Battery(17));
+            Run(45);
+            CheckTask(20, true);
+            SetQuota(18, null);
+            Run(45);
+            Check(210, 4, 17, 2);
+            Set("battery", null, 0);
+            Set("codexWindow", null, 0);
             Set("codex", Status("Working", 3, false), 0);
             SetQuota(18, null);
             Set("battery", Battery(17));

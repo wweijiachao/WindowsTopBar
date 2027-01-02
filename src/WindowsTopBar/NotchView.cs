@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 
 namespace WindowsTopBar;
@@ -15,6 +16,7 @@ internal sealed class NotchView
     private readonly TranslateTransform _slide = new();
     private readonly ScaleTransform _stretch = new();
     private readonly NotchCodexMotion _codex = new();
+    private long? _pulseStart;
     private readonly List<(NotchComponent Item, ContentPresenter View, TranslateTransform Shift)> _views = [];
     public ContentPresenter Root { get; }
 
@@ -67,11 +69,14 @@ internal sealed class NotchView
         }
         _time.Text = time;
         _timeShift.X = layout.TimeOffset;
+        NotchCodexStatus? reminder = null;
         foreach (var (item, view, shift) in _views)
         {
             view.Visibility = item.Content is null ? Visibility.Collapsed : Visibility.Visible;
             if (item is NotchCodex)
             {
+                if (item.Visible && item.Content is NotchCodexStatus { LowQuota: true, Speed: > 0 } quota)
+                    reminder = quota;
                 // Let the number enter from the right without covering the clock.
                 view.MaxWidth = item.Width < item.TargetWidth && item.Content is NotchCodexStatus { LowQuota: false }
                     ? item.Width - 4 : double.PositiveInfinity;
@@ -89,7 +94,23 @@ internal sealed class NotchView
             var limit = Math.Max(0, (layout.Width - view.DesiredSize.Width) / 2 - 9);
             shift.X = Math.Clamp(item.Offset, -limit, limit);
         }
+        if (_pulseStart == reminder?.ReminderStart) return;
+        _pulseStart = reminder?.ReminderStart;
+        var pulse = _pulseStart == null ? null : CreateQuotaPulse(reminder!.Speed);
+        foreach (var (item, view, _) in _views)
+            if (item is NotchCodex or NotchCodexWindow)
+                view.BeginAnimation(UIElement.OpacityProperty, pulse);
     }
+
+    internal static DoubleAnimation CreateQuotaPulse(double speed) =>
+        new(1, 0.45, TimeSpan.FromMilliseconds(CodexQuota.HalfPulseMilliseconds))
+        {
+            BeginTime = TimeSpan.FromSeconds(ClockSpring.Duration(true, speed)),
+            AutoReverse = true,
+            RepeatBehavior = new RepeatBehavior(CodexQuota.PulseCount),
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+            FillBehavior = FillBehavior.Stop
+        };
 
     private static Geometry Outline(double width)
     {

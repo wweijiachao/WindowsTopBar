@@ -15,6 +15,8 @@ internal sealed record AppearanceSettings
     public const int DefaultAutoCollapseDelaySeconds = 3;
     public const int DefaultLowBatteryThreshold = 20;
     public const int DefaultCriticalBatteryThreshold = 10;
+    public const int DefaultLowCodexQuotaThreshold = 20;
+    public const int DefaultCriticalCodexQuotaThreshold = 10;
     public const int DefaultUsageReminderFirstMinutes = 60;
     public const int DefaultUsageReminderSecondMinutes = 90;
     private const string DefaultQqOpenShortcut = "Ctrl+Alt+X";
@@ -43,6 +45,12 @@ internal sealed record AppearanceSettings
 
     [JsonConverter(typeof(IntervalConverter))]
     public int CriticalBatteryThreshold { get; init; } = DefaultCriticalBatteryThreshold;
+
+    [JsonConverter(typeof(IntervalConverter))]
+    public int LowCodexQuotaThreshold { get; init; } = DefaultLowCodexQuotaThreshold;
+
+    [JsonConverter(typeof(IntervalConverter))]
+    public int CriticalCodexQuotaThreshold { get; init; } = DefaultCriticalCodexQuotaThreshold;
 
     [JsonConverter(typeof(IntervalConverter))]
     public int AutoCollapseDelaySeconds { get; init; } = DefaultAutoCollapseDelaySeconds;
@@ -106,6 +114,15 @@ internal sealed record AppearanceSettings
                     CriticalBatteryThreshold = DefaultCriticalBatteryThreshold
                 };
             }
+            if (settings.LowCodexQuotaThreshold > 100 || settings.CriticalCodexQuotaThreshold < 1 ||
+                settings.CriticalCodexQuotaThreshold >= settings.LowCodexQuotaThreshold)
+            {
+                settings = settings with
+                {
+                    LowCodexQuotaThreshold = DefaultLowCodexQuotaThreshold,
+                    CriticalCodexQuotaThreshold = DefaultCriticalCodexQuotaThreshold
+                };
+            }
             if (settings.AutoCollapseDelaySeconds is <= 0 or > int.MaxValue / 1000)
             {
                 if (strict) return null;
@@ -161,6 +178,8 @@ internal sealed record AppearanceSettings
                 addedDefaults |= settings.TryAdd(nameof(CollapsedMessengerFlashEnabled), true);
                 addedDefaults |= settings.TryAdd(nameof(LowBatteryThreshold), DefaultLowBatteryThreshold);
                 addedDefaults |= settings.TryAdd(nameof(CriticalBatteryThreshold), DefaultCriticalBatteryThreshold);
+                addedDefaults |= settings.TryAdd(nameof(LowCodexQuotaThreshold), DefaultLowCodexQuotaThreshold);
+                addedDefaults |= settings.TryAdd(nameof(CriticalCodexQuotaThreshold), DefaultCriticalCodexQuotaThreshold);
                 addedDefaults |= settings.TryAdd(nameof(AutoCollapseDelaySeconds), DefaultAutoCollapseDelaySeconds);
                 addedDefaults |= settings.TryAdd(nameof(UsageReminderFirstMinutes), DefaultUsageReminderFirstMinutes);
                 addedDefaults |= settings.TryAdd(nameof(UsageReminderSecondMinutes), DefaultUsageReminderSecondMinutes);

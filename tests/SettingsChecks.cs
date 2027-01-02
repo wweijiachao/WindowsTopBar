@@ -68,6 +68,10 @@ try
     }
     Require((bool?)migrated["LowBatteryReminderEnabled"] is true && (int?)migrated["LowBatteryThreshold"] == 20 &&
         (int?)migrated["CriticalBatteryThreshold"] == 10, "Missing low battery migration.");
+    Require((int?)migrated["LowCodexQuotaThreshold"] == 20 && (int?)migrated["CriticalCodexQuotaThreshold"] == 10,
+        "Missing Codex quota migration.");
+    migrated["LowCodexQuotaThreshold"] = 40;
+    migrated["CriticalCodexQuotaThreshold"] = 12;
     migrated["LowBatteryReminderEnabled"] = false;
     migrated["LowBatteryThreshold"] = 35;
     migrated["CriticalBatteryThreshold"] = 15;
@@ -119,6 +123,20 @@ try
         "Save lost a customized shortcut.");
     Require((bool?)saved["UsageReminderEnabled"] == false, "Save lost the disabled reminder preference.");
 
+    Require((int?)saved["LowCodexQuotaThreshold"] == 40 && (int?)saved["CriticalCodexQuotaThreshold"] == 12,
+        "Lost Codex quota settings.");
+    foreach (var (low, critical) in new[] { (101, 10), (20, 20), (8, 15), (20, 0) })
+    {
+        saved["LowCodexQuotaThreshold"] = low;
+        saved["CriticalCodexQuotaThreshold"] = critical;
+        File.WriteAllText(path, saved.ToJsonString());
+        foreach (var read in new[] { load, reload })
+        {
+            var fallback = read.Invoke(null, [path])!;
+            Require(Value(fallback, "LowCodexQuotaThreshold") is 20 && Value(fallback, "CriticalCodexQuotaThreshold") is 10 &&
+                Value(fallback, "LowBatteryThreshold") is 35, "Invalid Codex quota fallback.");
+        }
+    }
     foreach (var (low, critical) in new[] { (101, 10), (20, 20), (8, 15), (20, 0) })
     {
         saved["LowBatteryThreshold"] = low;

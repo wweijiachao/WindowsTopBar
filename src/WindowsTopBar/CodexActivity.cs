@@ -15,6 +15,7 @@ internal sealed class CodexActivity
     private CodexGlyph? _result;
     private long _resultUntil;
     private int _previousCount;
+    public event Action<long>? TurnEnded;
 
     public NotchCodexStatus? Status(double speed) =>
         _result == null && _sessions.Count == 0 ? null :
@@ -61,6 +62,7 @@ internal sealed class CodexActivity
             Retire(session, active, now);
             _result = CodexGlyph.Stopped;
             _resultUntil = now + NotchCodexStatus.StopMilliseconds;
+            TurnEnded?.Invoke(now);
         }
         else if (name == "Stop" && active.StopAt == null)
         {
@@ -83,6 +85,7 @@ internal sealed class CodexActivity
                 if (_result != CodexGlyph.Done) _previousCount = _sessions.Count;
                 _result = CodexGlyph.Done;
                 _resultUntil = Math.Max(_resultUntil, stop + NotchCodexStatus.ResultMilliseconds);
+                TurnEnded?.Invoke(now);
             }
             Retire(session, active, now);
         }

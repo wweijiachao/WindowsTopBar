@@ -68,7 +68,7 @@ public partial class ClockPreviewWindow : Window
     private void ShowCodex(CodexGlyph glyph, int remaining, CodexQuota? quota = null)
     {
         Codex = new NotchCodexStatus(glyph, remaining, CornerCount.IsChecked == true, _speed, Codex?.DisplayCount)
-            { Quota = quota };
+            { Quota = quota, ReminderStart = quota == null ? null : Environment.TickCount64 };
         State.Text = glyph switch
         {
             CodexGlyph.Working => $"工作中 · {remaining} 项",
@@ -94,17 +94,21 @@ public partial class ClockPreviewWindow : Window
 
     private void Work_Click(object sender, RoutedEventArgs e) =>
         SelectCodex(CodexGlyph.Working, int.Parse((string)((FrameworkElement)sender).Tag));
-    private void PreviewQuota(int? fiveHour, int? week)
+    private async Task PreviewQuotaAsync(int? fiveHour, int? week)
     {
-        _playback?.Cancel();
-        if (CodexQuota.Select(fiveHour, week) is { } quota)
+        if (CodexQuota.Select(fiveHour, week) is not { } quota) return;
+        var repeat = Codex?.Quota == quota;
+        await PlayAsync(async token =>
+        {
             ShowCodex(CodexGlyph.Quota, quota.Remaining, quota);
-        else SetState(ShowBattery ? NotchPreview.Low : NotchPreview.Empty);
+            await Task.Delay(quota.ReminderMilliseconds(repeat, _speed), token);
+            SetState(ShowBattery ? NotchPreview.Low : NotchPreview.Empty);
+        });
     }
 
-    private void FiveHour_Click(object sender, RoutedEventArgs e) => PreviewQuota(18, null);
-    private void Week_Click(object sender, RoutedEventArgs e) => PreviewQuota(null, 5);
-    private void BothQuotas_Click(object sender, RoutedEventArgs e) => PreviewQuota(8, 16);
+    private async void FiveHour_Click(object sender, RoutedEventArgs e) => await PreviewQuotaAsync(18, null);
+    private async void Week_Click(object sender, RoutedEventArgs e) => await PreviewQuotaAsync(null, 5);
+    private async void BothQuotas_Click(object sender, RoutedEventArgs e) => await PreviewQuotaAsync(8, 16);
     private async void Done_Click(object sender, RoutedEventArgs e) => await ResultAsync(CodexGlyph.Done);
     private async void Finish_Click(object sender, RoutedEventArgs e) => await ResultAsync(CodexGlyph.Done, all: true);
     private async void Stop_Click(object sender, RoutedEventArgs e) => await ResultAsync(CodexGlyph.Stopped);

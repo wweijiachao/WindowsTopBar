@@ -38,7 +38,15 @@ New-Item -Path .codex/hooks.json -ItemType File -Value $json -ErrorAction Stop
 - `UserPromptSubmit` 按会话计数，同一会话再次提交新轮次会替换上一轮。重复提交不增加数量。已结束轮次保留 60 秒用于去重，未配对的结束事件不显示成功。
 - 匹配的 `Stop` 等待 500 毫秒，期间收到中断、新轮次或会话结束会取消这次完成提示。随后对钩保留约 2 秒，多项接连完成时合并提示并保留原计数。[Codex Hook 文档](https://learn.chatgpt.com/docs/hooks)说明其他 Hook 仍可能要求继续，长延迟或遗漏事件会影响判断。绿勾不能证明任务执行成功。
 - `Interrupt` 只结束匹配的轮次，灰色停止提示保留约 1.2 秒。`SessionEnd` 静默清理对应会话，并忽略该会话 2 秒内的迟到投递。没有结束事件的轮次在提交 2 小时后静默清理，超过此时间的长任务可能提前消失。重启顶栏会清空状态，无法回溯之前的任务。
-- 真实任务数显示在图标右侧。预览期间仍更新真实状态，恢复时只显示当前结果。失败和额度仅有模拟预览。
+- 真实任务数显示在图标右侧。预览期间仍更新真实状态，恢复时只显示当前结果。失败提示仅有模拟预览。
+
+### 额度提醒
+
+顶部时钟启用时，匹配的结束或中断事件触发一次额度检查。先等 500 毫秒合并相邻事件，两次查询开始时间至少间隔 5 分钟。限频期间如有新任务结束，最早在间隔届满时再查一次。没有新的结束事件就不再请求。启动、预览按钮、会话清理和额度重置均不主动查询。
+
+顶栏通过 Windows 包管理 API 查找桌面端内置的 `codex.exe`，也可使用 PATH 中的 `codex.exe`。后台临时启动 `codex app-server --stdio`，通过[官方额度接口](https://learn.chatgpt.com/docs/app-server)读取默认账号的用量。只发送初始化和 `account/rateLimits/read` 请求，使用 `excludeResetCreditDetails=true`，不向该接口传入会话标识或内容。顶栏不读取凭据、不写入额度日志。查询超时、CLI 不可用或返回无效时清除本次提醒，保留正常工作提示。
+
+只处理 `rateLimitsByLimitId.codex`，缺少多分组视图时兼容 `rateLimits`。按 `windowDurationMins` 识别 300 和 10080 分钟两个周期，用 100 减去 `usedPercent` 得到剩余百分比。忽略未知周期、百分比越界、缺失重置时间或已重置的窗口。两个窗口独立失效，重置本身不会弹出另一个窗口的提醒。结果仅存在内存中，无法区分同一分组内的不同模型。
 
 ### 验证顶栏
 
@@ -49,6 +57,14 @@ dotnet run --artifacts-path artifacts/verification/CodexHookChecks --file tests/
 ```
 
 手动验证时启动 Release 并信任项目 Hook。在两个本地对话中分别提交请求，确认并行时显示 2。等待一个自然结束，观察对钩保留 2 后恢复单任务图标。手动中断另一个，确认停止提示后收起。再在工作期间切到模拟状态，关闭预览检查是否恢复最新真实状态。
+
+以下检查默认使用合成额度验证窗口选择、过期、失败和限频。显式在命令最后追加 `--live` 可通过本机 CLI 执行一次真实只读查询，会访问官方服务，仅报告是否找到有效周期。
+
+```powershell
+dotnet run --artifacts-path artifacts/verification/CodexQuotaChecks --file tests/CodexQuotaChecks.cs -- artifacts/main/bin/WindowsTopBar/release/WindowsTopBar.dll
+```
+
+日常使用时，若真实额度低于或等于提醒阈值（默认 20%），等任务与结果提示结束后核对刘海的周期和剩余比例。提交新任务应切回工作动画，结束后若同一周期仍在同档，应再次平滑闪烁 3 次，停留时间由首次的 15 秒（红色 30 秒）缩短为 5 秒（红色 10 秒），随后自动收起。保存新阈值后使用缓存重新判断，不触发查询。额度正常时可用预览检查固定的默认样式，无需额外消耗额度。
 
 ## 第一阶段数据源记录
 
