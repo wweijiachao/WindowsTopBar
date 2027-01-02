@@ -95,6 +95,13 @@ internal sealed class NotchView
                     var transition = previous is QuotaPreviewPage ? page.Transition() : null;
                     row.Opacity = transition == null || page.Leaving ? 1 : 0;
                     row.BeginAnimation(UIElement.OpacityProperty, transition);
+                    if (transition != null && page.Slide() is { } slide)
+                    {
+                        var translation = new TranslateTransform();
+                        row.RenderTransform = translation;
+                        translation.BeginAnimation(TranslateTransform.XProperty, slide);
+                    }
+                    else row.RenderTransform = Transform.Identity;
                 }
             }
             view.Opacity = item.Opacity;

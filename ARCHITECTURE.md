@@ -44,7 +44,7 @@
 - [Codex Hook](src/WindowsTopBar/CodexHook.cs)在短进程中从标准输入提取事件名、会话和轮次标识，经限当前用户的本机命名管道发送。主进程异步接收并校验，连接失败仅影响监测。[主窗口](src/WindowsTopBar/MainWindow.Codex.cs)在 UI 线程更新[活动会话](src/WindowsTopBar/CodexActivity.cs)，仅在有待处理的截止时间时启动计时器。退出时取消监听并停止计时。标识只保留在内存中，不访问会话文件。
 - [额度监测](src/WindowsTopBar/CodexQuotaMonitor.cs)接收配对结束和中断事件，合并请求，按单调时钟限频，按 UTC 判断周期重置。按周期、重置时间和警告等级区分首次及后续提醒，将展开、三次明暗变化和停留时长计入收起时间。与任务共用一个截止时间计时器，唤醒和系统时间变更时重新计算。[CLI 定位](src/WindowsTopBar/CodexCli.cs)优先使用已安装的 Windows 桌面包，找不到时检查 PATH 中的绝对目录。[查询客户端](src/WindowsTopBar/CodexRateLimitClient.cs)在后台通过临时 App Server 读取默认账号的 `codex` 额度，10 秒超时。查询失败则清除额度快照。程序退出时取消查询。
 - [Codex 刘海组件](src/WindowsTopBar/NotchCodex.cs)复用内嵌矢量标记和 WPF 动画。真实与模拟状态共用 60° 间歇旋转、淡入淡出和对钩描边。隐藏刘海或移除组件时终止循环动画。[预览面板](src/WindowsTopBar/ClockPreviewWindow.xaml.cs)临时覆盖显示，结束后恢复最新真实状态。任务与结果优先于额度，`CodexQuota.Select` 选出一个有效的低额度周期，`NotchCodexWindow` 提供目标宽度，`NotchLayout` 平滑调整占位。
-- [主动查看额度预览](src/WindowsTopBar/NotchQuotaPreview.cs)使用独立的预览组件和模拟数据。预览面板按选择的策略生成百分比及重置时间序列，复用可取消的播放流程，切换时只对该组件淡入淡出。
+- [主动查看额度预览](src/WindowsTopBar/NotchQuotaPreview.cs)使用独立的预览组件和模拟数据。预览面板按选择的策略生成百分比及重置时间序列，复用可取消的播放流程。组件负责首次展开和最终收起，换页时只对额度内容行执行淡入淡出和可选的横向位移。
 
 - 使用提醒复用 2 秒状态计时器。锁屏、熄屏和睡眠通过系统事件即时更新。手动休息经过 5 秒缓冲后，才在刷新周期内检查最近的键鼠活动。退出时释放计时器、消息钩子和系统订阅，取消待执行的定位和外观刷新。
 - 主题或系统设置改变时刷新外观。旧配置键 `AcrylicEnabled` 映射到 `TranslucentBackground`，控制自绘底色的不透明度，不再调用 DWM 设置亚克力或圆角。高对比度使用系统实色，移除阴影层。

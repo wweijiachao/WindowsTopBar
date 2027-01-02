@@ -130,6 +130,8 @@ public partial class ClockPreviewWindow : Window
     {
         var hold = int.Parse((string)((ComboBoxItem)PageDuration.SelectedItem).Tag);
         var mode = Enum.Parse<ResetPreview>((string)((ComboBoxItem)ResetMode.SelectedItem).Tag);
+        var motion = SlideRight.IsChecked == true ? QuotaPageMotion.RightOutLeftIn :
+            SlideLeft.IsChecked == true ? QuotaPageMotion.LeftOutLeftIn : QuotaPageMotion.Fade;
         if (loading)
         {
             ShowCodex(CodexGlyph.Working, 1);
@@ -141,7 +143,7 @@ public partial class ClockPreviewWindow : Window
         Codex = null;
         for (var i = 0; i < pages.Length; i++)
         {
-            var page = pages[i] with { Speed = _speed };
+            var page = pages[i] with { Speed = _speed, Motion = motion };
             QuotaPage = page;
             State.Text = failed ? "模拟查询失败" : page.Reset
                 ? $"{page.Window} · {page.Label}后重置" : $"{page.Window} · 剩余 {page.Label}";

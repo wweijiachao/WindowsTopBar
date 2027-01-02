@@ -561,35 +561,73 @@ internal static class ClockTemplateChecks
             throw new Exception("Quota page did not fade in and out.");
         var pageSlot = slots[5];
         T PagePart<T>(string name) where T : FrameworkElement => (T)pageSlot.ContentTemplate.FindName(name, pageSlot);
+        var pageMotion = pageType.GetProperty("Motion")!;
+        DoubleAnimation? Slide(object page) => (DoubleAnimation?)pageType.GetMethod("Slide")!.Invoke(page, null);
+        foreach (var (style, exitX) in new[] { ("RightOutLeftIn", 6), ("LeftOutLeftIn", -6), ("Fade", 0) })
+        {
+            var motionPage = Pages(68, 8, "LowOnly")[0];
+            pageMotion.SetValue(motionPage, Enum.Parse(pageMotion.PropertyType, style));
+            foreach (var leaving in new[] { false, true })
+            {
+                pageType.GetProperty("Leaving")!.SetValue(motionPage, leaving);
+                var slide = Slide(motionPage);
+                if (exitX == 0)
+                {
+                    if (slide != null) throw new Exception("Fade-only mode moved the row.");
+                    continue;
+                }
+                var fade = Transition(motionPage)!;
+                var duration = leaving ? 120 : 190;
+                if (slide == null || slide.BeginTime != fade.BeginTime || slide.Duration != fade.Duration ||
+                    SampleAt(slide, 0) != (leaving ? 0 : -6) || SampleAt(slide, duration) != (leaving ? exitX : 0) ||
+                    Math.Abs(SampleAt(slide, duration / 2) - (leaving ? exitX : -6) / 2d) > 0.001)
+                    throw new Exception($"Incorrect quota slide for {style}, leaving={leaving}.");
+            }
+            pageType.GetProperty("Speed")!.SetValue(motionPage, 0d);
+            if (Slide(motionPage) != null) throw new Exception("Slide remained active with animations disabled.");
+        }
         // Check a fresh entry and replay after the previous row held its last animated value.
         foreach (var (strength, speed) in new[] { (0.25, 0.75), (0.25, 1d), (0d, 1d), (0.4, 1d) })
         {
             bounce = strength;
             var lookup = Pages(68, 8, "LowOnly");
-            foreach (var page in lookup) pageType.GetProperty("Speed")!.SetValue(page, speed);
+            var style = Enum.Parse(pageMotion.PropertyType, "RightOutLeftIn");
+            foreach (var page in lookup)
+            {
+                pageType.GetProperty("Speed")!.SetValue(page, speed);
+                pageMotion.SetValue(page, style);
+            }
             Set("quotaPreview", lookup[0], speed);
             var previousOpacity = 0d;
             for (var frame = 0; frame < 60; frame++)
             {
                 Run(1);
                 var firstRow = PagePart<StackPanel>("QuotaPage");
-                if (firstRow.HasAnimatedProperties || firstRow.Opacity != 1 || pageSlot.Opacity < previousOpacity)
+                if (firstRow.HasAnimatedProperties || firstRow.RenderTransform != Transform.Identity ||
+                    firstRow.Opacity != 1 || pageSlot.Opacity < previousOpacity)
                     throw new Exception($"First quota page flickered at bounce={bounce}, frame={frame}, " +
                         $"rowAnimated={firstRow.HasAnimatedProperties}, row={firstRow.Opacity}, slot={previousOpacity} -> {pageSlot.Opacity}.");
                 previousOpacity = pageSlot.Opacity;
             }
             if (previousOpacity != 1) throw new Exception("First quota page never fully appeared.");
             var outgoing = Pages(68, 8, "LowOnly")[0];
+            pageMotion.SetValue(outgoing, style);
             pageType.GetProperty("Speed")!.SetValue(outgoing, speed);
             pageType.GetProperty("Leaving")!.SetValue(outgoing, true);
             Set("quotaPreview", outgoing, speed);
             Frame();
-            if (!PagePart<StackPanel>("QuotaPage").HasAnimatedProperties)
+            if (!PagePart<StackPanel>("QuotaPage").HasAnimatedProperties ||
+                PagePart<StackPanel>("QuotaPage").RenderTransform is not TranslateTransform { HasAnimatedProperties: true })
                 throw new Exception("The first quota page lost its fade-out.");
+            if (Left(pageSlot) + pageSlot.ActualWidth + 6 > Left(time))
+                throw new Exception("Rightward quota exit overlaps the clock.");
             Set("quotaPreview", lookup[1], speed);
             Run(60);
-            if (!PagePart<StackPanel>("QuotaPage").HasAnimatedProperties || PagePart<TextBlock>("Period").Text != "week")
+            if (!PagePart<StackPanel>("QuotaPage").HasAnimatedProperties || PagePart<TextBlock>("Period").Text != "week" ||
+                PagePart<StackPanel>("QuotaPage").RenderTransform is not TranslateTransform { HasAnimatedProperties: true })
                 throw new Exception("Subsequent quota pages lost their transition.");
+            if (Left(pageSlot) + pageSlot.ActualWidth + 6 > Left(time))
+                throw new Exception("Rightward week exit overlaps the clock.");
             Set("quotaPreview", null);
             Run(40);
         }
@@ -608,6 +646,10 @@ internal static class ClockTemplateChecks
             var period = PagePart<TextBlock>("Period");
             var meter = PagePart<System.Windows.Shapes.Path>("Meter");
             var value = PagePart<TextBlock>("Value");
+            // Both exit directions must fit even with the battery present and a long reset label.
+            if (period.Text.Length > 0 && (Left(row) - 6 < (hostWidth - shape.Data.Bounds.Width) / 2 + 8 ||
+                Left(row) + row.ActualWidth + 6 > Left(time)))
+                throw new Exception($"Insufficient slide clearance for {period.Text} {value.Text}.");
             var color = value.Text switch
             {
                 "68%" => "NotchSuccess", "10%" => "NotchCritical", "--%" => "NotchSecondary",
@@ -615,7 +657,8 @@ internal static class ClockTemplateChecks
                 _ => "NotchWarning"
             };
             previousColor = color;
-            if (Transition(page) != null || row.Opacity != 1 || value.Foreground != surface.FindResource(color) ||
+            if (Transition(page) != null || row.Opacity != 1 || row.RenderTransform != Transform.Identity ||
+                value.Foreground != surface.FindResource(color) ||
                 meter.Stroke != value.Foreground || period.Foreground != value.Foreground ||
                 (period.Visibility == Visibility.Visible) != (value.Text != "--%") ||
                 (meter.Data == surface.FindResource("QuotaMeter")) == (bool)pageType.GetProperty("Reset")!.GetValue(page)!)

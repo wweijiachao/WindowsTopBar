@@ -4,12 +4,14 @@ namespace WindowsTopBar;
 
 internal enum ResetPreview { Never, Always, LowOnly }
 internal enum QuotaTone { Normal, Low, Critical, Unknown }
+internal enum QuotaPageMotion { Fade, LeftOutLeftIn, RightOutLeftIn }
 
 // Manual lookup samples are independent of the live reminder and its pulse timer.
 internal sealed record QuotaPreviewPage(string Window, string Label, QuotaTone Tone, bool Reset = false)
 {
     public static QuotaPreviewPage Failed { get; } = new("", "--%", QuotaTone.Unknown);
     public bool Leaving { get; init; }
+    public QuotaPageMotion Motion { get; init; }
     public double Speed { get; init; } = 1;
     public int FadeMilliseconds => Speed == 0 ? 0 : (int)Math.Ceiling(120 / Speed);
     public int EnterMilliseconds => (int)Math.Ceiling(ClockSpring.Duration(true, Speed) * 1000);
@@ -30,11 +32,21 @@ internal sealed record QuotaPreviewPage(string Window, string Label, QuotaTone T
         }
     }
 
-    public DoubleAnimation? Transition()
+    public DoubleAnimation? Transition() => Leaving ? Tween(1, 0) : Tween(0, 1);
+
+    public DoubleAnimation? Slide()
+    {
+        if (Motion == QuotaPageMotion.Fade) return null;
+        const double distance = 6;
+        if (!Leaving) return Tween(-distance, 0);
+        return Tween(0, Motion == QuotaPageMotion.RightOutLeftIn ? distance : -distance);
+    }
+
+    private DoubleAnimation? Tween(double from, double to)
     {
         if (Speed == 0) return null;
         // Wait for the slot to widen before revealing a longer label.
-        return new DoubleAnimation(Leaving ? 1 : 0, Leaving ? 0 : 1,
+        return new DoubleAnimation(from, to,
             TimeSpan.FromMilliseconds(Leaving ? FadeMilliseconds : EnterMilliseconds / 2))
         {
             BeginTime = TimeSpan.FromMilliseconds(Leaving ? 0 : EnterMilliseconds / 2),
@@ -55,4 +67,6 @@ internal sealed class NotchQuotaPreview : NotchComponent
     public override double TargetWidth => Content is QuotaPreviewPage page
         ? (page.Window switch { "5h" => 18, "week" => 32, _ => 0 }) + (page.Reset ? 76 : 48)
         : MaxWidth;
+
+    public override double EntryOffset => 24 + 8 * (1 - Opacity);
 }
