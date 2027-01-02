@@ -38,7 +38,7 @@ internal static class ClockTemplateChecks
         items.SetValue(preview, 2);
         items.SetValue(Activator.CreateInstance(Model("NotchCodex")), 3);
         items.SetValue(Activator.CreateInstance(Model("NotchCodexWindow")), 4);
-        items.SetValue(Activator.CreateInstance(Model("NotchQuotaPreview")), 5);
+        items.SetValue(Activator.CreateInstance(Model("NotchQuotaLookup")), 5);
         var layoutType = Model("NotchLayout");
         var layout = Activator.CreateInstance(layoutType, [items])!;
         var hostWidth = (int)layoutType.GetProperty("HostWidth")!.GetValue(layout)!;
@@ -86,7 +86,8 @@ internal static class ClockTemplateChecks
             {
                 var left = Left(visual);
                 if (visual.ActualWidth <= 0 || left < edge - 0.5 || left + visual.ActualWidth > (hostWidth + width) / 2 - 7.5)
-                    throw new Exception($"Overlap or clipping at {now}, width={width}, edge={edge}, left={left}, size={visual.ActualWidth}");
+                    throw new Exception($"Overlap or clipping at {now}, width={width}, edge={edge}, left={left}, size={visual.ActualWidth}, " +
+                        string.Join(", ", slots.Where(s => s.Opacity > 0).Select(s => $"{s.Content} at {Left(s)}, w={s.ActualWidth}, opacity={s.Opacity}")));
                 edge = left + visual.ActualWidth;
             }
         }
@@ -539,7 +540,7 @@ internal static class ClockTemplateChecks
         Set("codex", null, 0);
         Check(88, 0, null, 0);
         if (Reservation() != normalReservation) throw new Exception("Codex preview changed daily clearance.");
-        var pageType = Model("QuotaPreviewPage");
+        var pageType = Model("QuotaPage");
         object[] Pages(int hours, int week, string mode) =>
             ((System.Collections.IEnumerable)pageType.GetMethod("Sequence")!
                 .Invoke(null, [hours, week, Enum.Parse(Model("ResetPreview"), mode)])!).Cast<object>().ToArray();
@@ -597,7 +598,7 @@ internal static class ClockTemplateChecks
                 pageType.GetProperty("Speed")!.SetValue(page, speed);
                 pageMotion.SetValue(page, style);
             }
-            Set("quotaPreview", lookup[0], speed);
+            Set("quotaLookup", lookup[0], speed);
             var previousOpacity = 0d;
             for (var frame = 0; frame < 60; frame++)
             {
@@ -614,21 +615,21 @@ internal static class ClockTemplateChecks
             pageMotion.SetValue(outgoing, style);
             pageType.GetProperty("Speed")!.SetValue(outgoing, speed);
             pageType.GetProperty("Leaving")!.SetValue(outgoing, true);
-            Set("quotaPreview", outgoing, speed);
+            Set("quotaLookup", outgoing, speed);
             Frame();
             if (!PagePart<StackPanel>("QuotaPage").HasAnimatedProperties ||
                 PagePart<StackPanel>("QuotaPage").RenderTransform is not TranslateTransform { HasAnimatedProperties: true })
                 throw new Exception("The first quota page lost its fade-out.");
             if (Left(pageSlot) + pageSlot.ActualWidth + 6 > Left(time))
                 throw new Exception("Rightward quota exit overlaps the clock.");
-            Set("quotaPreview", lookup[1], speed);
+            Set("quotaLookup", lookup[1], speed);
             Run(60);
             if (!PagePart<StackPanel>("QuotaPage").HasAnimatedProperties || PagePart<TextBlock>("Period").Text != "week" ||
                 PagePart<StackPanel>("QuotaPage").RenderTransform is not TranslateTransform { HasAnimatedProperties: true })
                 throw new Exception("Subsequent quota pages lost their transition.");
             if (Left(pageSlot) + pageSlot.ActualWidth + 6 > Left(time))
                 throw new Exception("Rightward week exit overlaps the clock.");
-            Set("quotaPreview", null);
+            Set("quotaLookup", null);
             Run(40);
         }
         Set("battery", Battery(17), 0);
@@ -636,11 +637,18 @@ internal static class ClockTemplateChecks
         Frame();
         Set("codex", null);
         var previousColor = "";
+        var usageType = Model("CodexUsageWindow");
+        var liveLimits = Activator.CreateInstance(Model("CodexRateLimits"),
+            Activator.CreateInstance(usageType, 100, 3_600_000L),
+            Activator.CreateInstance(usageType, 8, 86_340_000L));
+        var livePages = (object[])pageType.GetMethod("ForLookup")!.Invoke(null,
+            [liveLimits, 0L, Activator.CreateInstance(Model("AppearanceSettings"))])!;
         foreach (var page in Pages(68, 15, "Always").Concat(Pages(18, 10, "LowOnly"))
+                     .Concat(livePages)
                      .Append(pageType.GetProperty("Failed")!.GetValue(null)!))
         {
             pageType.GetProperty("Speed")!.SetValue(page, 0d);
-            Set("quotaPreview", page);
+            Set("quotaLookup", page);
             Run(45);
             var row = PagePart<StackPanel>("QuotaPage");
             var period = PagePart<TextBlock>("Period");
@@ -652,7 +660,7 @@ internal static class ClockTemplateChecks
                 throw new Exception($"Insufficient slide clearance for {period.Text} {value.Text}.");
             var color = value.Text switch
             {
-                "68%" => "NotchSuccess", "10%" => "NotchCritical", "--%" => "NotchSecondary",
+                "68%" or "100%" => "NotchSuccess", "10%" or "8%" or "23小时59分" => "NotchCritical", "--%" => "NotchSecondary",
                 "1小时25分" or "2天4小时" => previousColor,
                 _ => "NotchWarning"
             };
@@ -664,7 +672,7 @@ internal static class ClockTemplateChecks
                 (meter.Data == surface.FindResource("QuotaMeter")) == (bool)pageType.GetProperty("Reset")!.GetValue(page)!)
                 throw new Exception($"Incorrect quota preview for {period.Text} {value.Text}.");
         }
-        Set("quotaPreview", null);
+        Set("quotaLookup", null);
         Set("battery", null);
         Run(40);
         Check(88, 0, null, 0);

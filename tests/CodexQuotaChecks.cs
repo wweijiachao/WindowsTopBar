@@ -29,7 +29,7 @@ object? Parse(string json) =>
     limits.GetMethod("Parse")!.Invoke(null, [JsonSerializer.Deserialize<JsonElement>(json), utc]);
 void Request(long now) => monitor.GetMethod("Request")!.Invoke(instance, [now]);
 bool Begin(long now) => (bool)monitor.GetMethod("TryBegin")!.Invoke(instance, [now])!;
-void Complete(object? value) => monitor.GetMethod("Complete")!.Invoke(instance, [value]);
+void Complete(object? value, long now = 0) => monitor.GetMethod("Complete")!.Invoke(instance, [value, now]);
 long? Deadline(long now) => (long?)monitor.GetMethod("NextDeadline")!.Invoke(instance, [now, utc + now]);
 void Expect(long now, string? period = null, int? remaining = null, bool? critical = null)
 {
@@ -130,6 +130,81 @@ Notice(100000, null);
 Request(101000);
 Notice(103000, 103000);
 Notice(118000, null);
+
+// Manual reads share the automatic cache and never introduce a warning by themselves.
+void Lookup(long now, string expected)
+{
+    var actual = monitor.GetMethod("BeginLookup")!.Invoke(instance, [now, utc + now])!.ToString();
+    if (actual != expected) throw new Exception($"Lookup at {now}: expected {expected}, got {actual}.");
+}
+var weekly = Parse("""{"rateLimits":{"primary":{"windowDurationMins":10080,"usedPercent":92,"resetsAt":1800000900}}}""");
+instance = Activator.CreateInstance(monitor)!;
+Lookup(0, "Start");
+Lookup(50, "Join");
+Complete(weekly, 1000);
+Notice(1000, null);
+Lookup(300999, "Cached");
+Lookup(301000, "Start");
+Complete(null, 301500);
+Lookup(301600, "Start");
+Request(301700);
+if (Begin(302200)) throw new Exception("Automatic request overlapped a manual read.");
+Complete(weekly, 302500);
+if (Deadline(302500) != 602500 || Begin(602499) || !Begin(602500))
+    throw new Exception("A successful manual read did not reset the automatic throttle.");
+Lookup(602501, "Join");
+Complete(weekly, 603000);
+Notice(603001, null);
+Lookup(603002, "Cached");
+
+instance = Activator.CreateInstance(monitor)!;
+Request(0);
+if (!Begin(500)) throw new Exception("Missing automatic read.");
+Complete(both, 1000);
+Notice(1000, 1000);
+Lookup(1500, "Cached");
+Notice(1501, null);
+Lookup(99999, "Cached");
+Lookup(100000, "Start");
+Complete(weekly, 101000);
+Notice(101001, null);
+Request(102000);
+Notice(104000, 104000);
+
+var pageType = Model("QuotaPage");
+void CheckPages(object? snapshot, long now, string expected)
+{
+    var pages = (object[])pageType.GetMethod("ForLookup")!.Invoke(null, [snapshot, utc + now, settings])!;
+    string Read(object page, string key) => pageType.GetProperty(key)!.GetValue(page)!.ToString()!;
+    var actual = string.Join("/", Array.ConvertAll(pages, page =>
+        $"{Read(page, "Window")}:{Read(page, "Label")}:{Read(page, "Tone")}"));
+    if (actual != expected) throw new Exception($"Unexpected lookup sequence {actual}.");
+}
+CheckPages(null, 0, ":--%:Unknown");
+CheckPages(both, 0, "5h:10%:Critical/5h:2分钟:Critical/week:20%:Low/week:15分钟:Low");
+Thresholds(15, 5);
+CheckPages(both, 0, "5h:10%:Low/5h:2分钟:Low/week:20%:Normal");
+CheckPages(both, 100000, "week:20%:Normal");
+CheckPages(both, 900000, ":--%:Unknown");
+CheckPages(Parse("""
+    {"rateLimits":{"primary":{"windowDurationMins":300,"usedPercent":0,"resetsAt":1800003600},
+        "secondary":{"windowDurationMins":10080,"usedPercent":100,"resetsAt":1800187200}}}
+    """), 0, "5h:100%:Normal/week:0%:Critical/week:2天4小时:Critical");
+Thresholds(20, 10);
+// A replacement playback must not leave a pending fade-out that overwrites the new page.
+using (var cancel = new CancellationTokenSource())
+{
+    var playbackPages = pageType.GetMethod("Sequence")!.Invoke(null,
+        [68, 8, Enum.Parse(Model("ResetPreview"), "LowOnly")]);
+    var count = 0;
+    Action<object> show = _ => count++;
+    var playback = (Task)pageType.GetMethod("PlayAsync")!.Invoke(null,
+        [playbackPages, 1500, 1d, Enum.Parse(Model("QuotaPageMotion"), "RightOutLeftIn"), show, cancel.Token])!;
+    cancel.Cancel();
+    try { await playback; }
+    catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+    if (count != 1 || !playback.IsCanceled) throw new Exception("Cancelled lookup continued playing.");
+}
 foreach (var invalid in new[] {
     """{"rateLimitsByLimitId":{"other":{}}}""",
     """{"rateLimits":{"limitId":"other","primary":{"windowDurationMins":300,"usedPercent":100,"resetsAt":1800000900}}}""",
@@ -139,7 +214,7 @@ foreach (var invalid in new[] {
     """{"rateLimits":{"primary":{"windowDurationMins":60,"usedPercent":100,"resetsAt":1800000900}}}""",
     """{"rateLimits":{"primary":null,"secondary":false}}""", "{}" })
     if (Parse(invalid) != null) throw new Exception("Invalid or unrelated window was accepted.");
-Console.WriteLine("Offline quota parsing, selection, expiry, failure and scheduling checks passed.");
+Console.WriteLine("Offline quota parsing, reminders, manual lookup, cache, expiry, failure and scheduling checks passed.");
 
 if (args is [_, "--live"])
 {

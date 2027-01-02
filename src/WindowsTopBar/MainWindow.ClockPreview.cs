@@ -48,6 +48,8 @@ public partial class MainWindow
     private void PreviewClock(NotchPreview state)
     {
         if (_closing || _floatingWindow is null) return;
+        if (state != NotchPreview.Real) CancelQuotaLookup();
+        else if (_quotaPlayback != null) return;
         _previewingClock = state != NotchPreview.Real;
         var codex = state switch
         {
@@ -56,7 +58,7 @@ public partial class MainWindow
             _ => null
         };
         SetCodexContent(codex);
-        _floatingWindow.SetNotchContent("quotaPreview", state == NotchPreview.Quota ? _clockPreview?.QuotaPage : null);
+        _floatingWindow.SetNotchContent("quotaLookup", state == NotchPreview.Quota ? _clockPreview?.CurrentQuotaPage : null);
         _floatingWindow.SetNotchContent("preview", state is NotchPreview.Left or NotchPreview.Both ? "⭐" : null);
         if (_previewingClock)
         {

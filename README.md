@@ -1,48 +1,19 @@
 # Windows Top Bar
 
-面向 Windows 11 的轻量化悬浮窗，用 C#、WPF 和 .NET 10 开发。平时只显示使用时间提醒，展开后可使用快速启动、固定快捷方式、聊天应用、Clash Verge 和系统状态。
+Windows 11 上的轻量悬浮工具。主图标显示使用时间和聊天提醒，展开后可快速启动应用、切换窗口、查看系统状态。屏幕顶部的刘海时钟可显示电量、Codex 工作状态和剩余额度。
 
-## 构建与运行
+[快速开始](#快速开始) · [日常操作](#使用) · [Codex 接入](#codex-状态与额度) · [配置](#配置) · [登录自启](#登录自启) · [从源码构建](#构建与运行)
 
-在 Windows 11 上安装 .NET 10 SDK，然后在仓库根目录构建并启动 Release 版本。重新构建前，右键单击悬浮图标并选择「退出」。从旧版升级时，请先从原顶栏空白处右键退出，让 Windows 释放预留空间。 [下载 .NET 10](https://dotnet.microsoft.com/download/dotnet/10.0)
+## 快速开始
 
-```powershell
-$branch = git branch --show-current
-dotnet build WindowsTopBar.slnx -c Release --artifacts-path "artifacts/$branch"
-if ($LASTEXITCODE -ne 0) { throw "Release 构建失败" }
-& "artifacts/$branch/bin/WindowsTopBar/release/WindowsTopBar.exe"
-```
+1. 在 [GitHub Releases](https://github.com/wweijiachao/WindowsTopBar/releases) 选择 Windows x64 安装包。完整版自带运行时，精简版（`-lite.zip`）需要 [.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/download/dotnet/10.0)。
+2. 将 ZIP 完整解压到固定目录，双击 `WindowsTopBar.exe`。升级前右键主图标选择「退出」，再覆盖原目录的程序文件。配置保存在 `%LOCALAPPDATA%\WindowsTopBar`。
+3. 将鼠标移到主图标上，单击三角展开。右键主图标可以调整外观、提醒和顶部时钟，也可以直接查看 Codex 额度。
 
-各分支的 Release 分别存放在 `artifacts/<分支名>`。有现成的 Release 目录时，可用 .NET 10 Windows 桌面运行时直接双击其中的 `WindowsTopBar.exe`。复制到其他目录时请随 EXE 保留配套文件。
+### v1.3.0 新增
 
-## Release 打包
-
-在 Windows 上安装 Python 3.10+、Git 和 .NET 10 SDK。先提交需要发布的修改，再在该提交上创建版本标签，例如：
-
-```powershell
-git tag -a v1.0.1 -m "WindowsTopBar 1.0.1"
-python scripts/package_release.py
-```
-
-脚本以自身位置定位仓库，不依赖终端当前目录；仅使用 Python 标准库。自动读取当前提交上的 tag，检查工作区干净（包括未跟踪文件，忽略的构建产物除外），再通过进程管理尝试正常关闭 WindowsTopBar，5 秒内未退出则结束该应用进程。脚本不切换提交、不创建或推送标签、不修改用户配置、不自动启动发布程序。
-
-同时发布 Windows x64 完整版和精简版。完整版自带 .NET 10 运行时，精简版需要用户安装 .NET 10 Desktop Runtime (x64)。两种包都将卫星语言资源限制为 `zh-Hans`，默认语言资源仍保留；临时使用官方 NuGet 源，首次发布可能需要联网下载运行时，不修改全局 NuGet 配置。
-
-以 `v1.0.1` 为例，输出如下，ZIP 内直接包含可运行文件，无多余的 `full`／`lite` 外层目录：
-
-```text
-artifacts/releases/v1.0.1/
-  full/
-  lite/
-  WindowsTopBar-v1.0.1-win-x64.zip
-  WindowsTopBar-v1.0.1-win-x64-lite.zip
-```
-
-当前提交没有 tag 时脚本报错，不会使用旧版本号；多个 tag 指向当前提交时可执行 `python scripts/package_release.py --tag v1.0.1`。标签需能用作 Windows 目录名（字母、数字、点、下划线、连字符，且非保留名称）。每次用独立临时目录发布，全部发布和压缩成功后才替换该 tag 的既有输出，避免失败时压缩旧文件；替换最终目录期间若有文件占用或磁盘错误，需处理后重新运行。请勿从版本输出目录启动程序后同时重新打包。
-
-解压 ZIP 后由用户手动验证运行、界面和系统集成，再将两个 ZIP 上传到该 tag 对应的 GitHub Release。仅执行脚本不会发布到 GitHub。
-
-脚本的纯逻辑检查可运行 `python -m unittest discover -s tests -p test_package_release.py`，只使用临时文件和模拟发布，不启动或关闭应用、不调用桌面接口。
+- **Codex 状态与额度**。刘海支持多会话工作计数、完成和中断提示。可右键查看 5 小时与每周额度，也可按自定义阈值接收低额度提醒。
+- **置顶窗口避让**。贴图等置顶窗口遮挡时钟时，刘海会平滑横移。遮挡减少后，刘海会逐步向屏幕中央靠拢。
 
 ## 使用
 
@@ -54,7 +25,7 @@ artifacts/releases/v1.0.1/
 | 单击三角 | 展开或立即收起。展开后鼠标移出，默认 3 秒后自动收起 |
 | 左键单击主图标 | 显示 QQ 或微信提醒时唤回对应应用。显示计时图标时查看使用状态或选择「开始休息」 |
 | 按住左键拖动 | 从图标、三角或展开区域拖动整个组件，松开后记住主图标的位置 |
-| 右键单击主图标 | 切换主题、半透明背景、使用提醒、低电量提醒、顶部时钟、全屏自动隐藏、自动收起，打开配置文件目录或退出 |
+| 右键单击主图标 | 切换主题、半透明背景、使用提醒、低电量提醒、顶部时钟、全屏自动隐藏、自动收起，查看 Codex 额度，打开配置文件目录或退出 |
 
 **低电量提醒**默认开启。电池供电且电量偏低时，顶部刘海加宽，在时间旁显示填充式电池和百分比。刘海临时隐藏时，提醒随刘海隐藏。关闭顶部时钟后，提醒回到收起的悬浮窗。默认 20% 及以下为橙色，10% 及以下为红色。展开时电量仍在主图标左侧，沿用边框进度样式和高对比度设置。接电时取消提醒。右键主图标关闭提醒后，展开仍可查看电量。
 
@@ -62,9 +33,11 @@ artifacts/releases/v1.0.1/
 
 **临时固定电量**。开启顶部时钟后，展开悬浮窗，左键单击电池即可在刘海中固定电量，再次单击取消。接电和使用电池时均可固定。充电时显示绿色电池和闪电，达到充电保护上限后恢复普通颜色并保留百分比。拔掉电源或重启程序会取消固定。低电量提醒独立生效，取消固定后仍可能显示橙色或红色提醒。
 
-**顶部时钟**以深色刘海显示 24 小时制时间，鼠标点击直接穿透。鼠标靠近时刘海向上收回，离开约 500 毫秒后弹出。全屏隐藏与恢复立即生效。若已保存的悬浮窗或展开面板挡住时钟，时钟会向旁边让位。右键主图标进入「顶部时钟」，可分别切换显示、鼠标避让、置顶窗口避让和主屏全屏隐藏。时钟与悬浮窗的全屏开关相互独立。
+### 顶部时钟与刘海动画
 
-**置顶窗口避让**默认开启。主屏顶部的其他置顶窗口（如贴图）与刘海持续重叠约 200 毫秒时，刘海直接移到最靠近屏幕中央的可用位置，预留 8 DIP 间距。两侧等距时优先左侧，没有足够空间时保持原位。移开部分贴图后，若中央仍被遮挡，刘海会在当前一侧寻找更靠近中央的空位，目标位置稳定约 500 毫秒后再移动。原位置空出约 500 毫秒后恢复。带有 `WS_EX_TRANSPARENT` 样式的窗口会被忽略，包括部分开启鼠标穿透的贴图。其他窗口按矩形判断，透明区域也可能被计入。关闭此项不影响刘海对自身悬浮窗和面板的避让。
+顶部时钟以深色刘海显示 24 小时制时间，鼠标点击直接穿透。鼠标靠近时刘海向上收回，离开约 500 毫秒后弹出。全屏隐藏与恢复立即生效。若已保存的悬浮窗或展开面板挡住时钟，时钟会向旁边让位。右键主图标进入「顶部时钟」，可分别切换显示、鼠标避让、置顶窗口避让和主屏全屏隐藏。时钟与悬浮窗的全屏开关相互独立。
+
+**置顶窗口避让**默认开启。主屏顶部的其他置顶窗口（如贴图）与刘海持续重叠约 200 毫秒时，刘海平滑移到最靠近屏幕中央的可用位置，预留 8 DIP 间距。两侧等距时优先左侧，没有足够空间时保持原位。移开部分贴图后，若中央仍被遮挡，刘海会在当前一侧寻找更靠近中央的空位，目标位置稳定约 500 毫秒后再移动。原位置空出约 500 毫秒后恢复。带有 `WS_EX_TRANSPARENT` 样式的窗口会被忽略，包括部分开启鼠标穿透的贴图。其他窗口按矩形判断，透明区域也可能被计入。关闭此项不影响刘海对自身悬浮窗和面板的避让。
 
 排查刘海未回中时，可在启动进程时临时设置环境变量 `WINDOWSTOPBAR_CLOCK_DIAGNOSTICS=1`。默认不开启。诊断日志位于 `%LOCALAPPDATA%\WindowsTopBar\clock-avoidance.log`，记录避让原因、位置、相关窗口的进程名、类名、矩形和样式，不读取窗口标题或画面。日志仅保存在本机，约 1 MiB 时轮换并保留一份备份。普通启动不再记录。
 
@@ -72,13 +45,42 @@ artifacts/releases/v1.0.1/
 
 开启顶部时钟后，选择同一菜单中的「预览刘海动画」。在「电池配色」中可模拟普通 80%、充电中 80%、低电量 17% 和严重低电量 5%。预览使用固定示例值，方便直接比较颜色。「布局与动画」中的「左侧提示」显示 ⭐。「同时显示」和「全部收起」可检查双侧进出效果。「连续切换」依次演示左侧、双侧、右侧、左侧。「完整播放」同时展开两侧，停留两秒再收起。两种自动播放都会在结束时恢复真实状态。手动选择其他状态可中断播放，点击「恢复真实状态」、关闭预览面板或按 Esc 可结束模拟。
 
-**Codex 工作状态**。开启顶部时钟并[配置、信任 Hook](docs/design/codex-status-checks.md#顶栏接入)。日常跨项目使用可选择用户级 Hook，命令指向固定安装目录的 `WindowsTopBar.exe --codex-hook`。仅在单个项目试用时可选择项目级 Hook。避免在两处重复注册。
+## Codex 状态与额度
+
+右键主图标，在「顶部时钟」中勾选「显示顶部时钟」。按需要选择功能。
+
+| 功能 | 操作 | 需要准备 |
+| --- | --- | --- |
+| 查看真实额度 | 右键主图标或展开后的电池区域 →「查看 Codex 额度」 | 本机可用的 Codex CLI 和已登录账号，无需 Hook |
+| 显示工作、完成和中断状态 | 在本地 Codex 会话提交任务 | 配置并信任命令 Hook |
+| 自动提醒低额度 | 任务结束或手动中断后自动检测 | 已信任的 Hook 和可查询额度的 Codex CLI |
+| 预览动画 | 右键主图标 →「顶部时钟」→「预览刘海动画」 | 使用模拟数据，无需登录或配置 Hook |
+
+### 工作状态与 Hook
+
+跨项目使用建议采用[用户级配置](docs/design/codex-status-checks.md#用户级配置)。只在一个项目中使用时可选[项目配置](docs/design/codex-status-checks.md#项目配置)。请勿在两处重复注册。
+
+1. 将顶栏放在固定目录。按配置示例合并 `UserPromptSubmit`、`Stop`、`Interrupt` 和 `SessionEnd` 四个事件，命令指向该目录下的 `WindowsTopBar.exe --codex-hook`。
+2. 在 Codex 的 Hooks 设置中核对路径、参数和来源，信任这四条命令。新开一个本地 Codex 对话提交任务，查看刘海左侧的图标。
+3. 如需停用，移除这四条顶栏命令，保留其他 Hook。升级时保持安装路径和参数不变，通常无需重新配置。
+
+只有向本机发送这些事件的会话才能计入。普通聊天和云端任务可能没有本地事件。顶栏仅提取事件名、会话和轮次标识，不保存提示词或回答。
 
 提交请求时左侧图标开始旋转，多个会话同时工作时右侧显示数量。正常结束时绿勾保留原数量约 2 秒，手动中断时灰色停止图标显示约 1.2 秒。绿勾表示观察到匹配的轮次结束信号，无法验证任务结果。只统计顶栏运行期间收到的事件，重启不补录。失败提示目前仅供预览。
 
-**Codex 低额度提醒**。启用顶部时钟并接入 Hook 后，顶栏在真实任务结束或手动中断后，通过本机 Codex CLI 查询默认账号的额度。5 分钟内最多查询一次，多次请求合并，空闲时不定期轮询。首次启动和重启后需等一轮真实任务结束。
+### 手动查看额度
 
-5 小时（`5h`）和每周（`week`）共用两档阈值，默认剩余额度 ≤20% 时显示琥珀色提醒，≤10% 时显示红色。两者同时偏低时显示剩余比例更低的一项，同值优先 `5h`。任务与结果提示优先。额度提醒展开后平滑闪烁 3 次，再保持常亮，到时自动收起。关闭动画时直接常亮。
+右键选择「查看 Codex 额度」后，顶栏通过本机 Codex CLI 读取默认账号的额度。查询会访问 Codex 服务，无需提交模型任务。刘海先显示 `5h`，再显示 `week`，每项停留 1.5 秒，右出左入。正常为绿色，低额度按配置显示琥珀色或红色，紧随其后显示距离重置的时间。仅返回一个有效周期时只显示该项。查看期间不闪烁，播放结束后恢复最新任务状态。
+
+主动查看与自动提醒共用内存缓存。上次成功查询距今不足 5 分钟且已知周期均未重置时直接展示。其余情况会先显示旋转图标再展示结果。查询过程中重复点击会复用请求，播放时再次点击会重新播放。查询失败显示灰色仪表和 `--%`，可再次点击重试。重启顶栏会清空缓存。
+
+如果菜单呈灰色，请先启用顶部时钟。若反复出现 `--%`，请检查 Codex 是否已登录。顶栏优先使用桌面应用内置的 `codex.exe`，找不到时再从 `PATH` 中查找。查询结果对应默认账号的 Codex 额度，无法区分同一额度组内的各个模型。
+
+### 自动低额度提醒
+
+接入 Hook 后，真实任务结束或手动中断会触发自动检测。自动查询至少间隔 5 分钟，多次请求合并，空闲时不轮询。主动查看发起或复用的查询成功后，自动检测从完成时重新计算 5 分钟间隔。
+
+5 小时（`5h`）和每周（`week`）共用[配置文件](#配置)中的 `LowCodexQuotaThreshold` 和 `CriticalCodexQuotaThreshold` 两档阈值，默认剩余额度 ≤20% 时显示琥珀色提醒，≤10% 时显示红色。两者同时偏低时显示剩余比例更低的一项，同值优先 `5h`。任务与结果提示优先。额度提醒展开后平滑闪烁 3 次，再保持常亮，到时自动收起。关闭动画时直接常亮。
 
 | 提醒 | 本周期首次进入该档 | 后续任务结束或中断后仍在该档 |
 | --- | --- | --- |
@@ -87,7 +89,9 @@ artifacts/releases/v1.0.1/
 
 空闲时不会定时重复提醒。额度重置、恢复或数据失效时提前收起。CLI 不可用或查询失败时隐藏额度，工作状态照常显示。仅使用最近一次查询结果，其他设备上的消耗或账号切换要等下次查询才会反映。
 
-**Codex 状态预览**使用模拟数据，无需安装 Hook 或登录 Codex。选择「工作 3 项」后，图标每次顺时针旋转 60°，停留后继续。数字可选「图标右侧」或「右下角标」，单任务隐藏数字，超过 9 项显示 `9+`。勾选「同时显示电池」可检查双侧间距。模拟期间仍接收真实事件，恢复时显示最新状态。
+### 模拟预览
+
+在「顶部时钟 → 预览刘海动画」中可直接试用模拟数据。选择「工作 3 项」后，图标每次顺时针旋转 60°，停留后继续。数字可选「图标右侧」或「右下角标」，单任务隐藏数字，超过 9 项显示 `9+`。勾选「同时显示电池」可检查双侧间距。模拟期间仍接收真实事件，恢复时显示最新状态。
 
 选择「完成 1 项」后，绿色描边对钩保留完成前的数字，工作图标回来时才更新。例如 3 项任务完成 1 项，刘海依次显示工作图标和 3、对钩和 3、工作图标和 2。「全部完成」在对钩提示后收起。「手动停止」和「任务失败」立即更新数量。「播放多任务演示」依次演示工作、完成一项、手动停止一项和全部完成，随后恢复真实状态。播放时切换数字位置不会打断演示，预览选项不写入配置。
 
@@ -103,7 +107,9 @@ artifacts/releases/v1.0.1/
 | 每项后显示 | 5h 68% → 5h 1小时25分 → week 8% → week 2天4小时 |
 | 仅低额度时显示 | 5h 68% → week 8% → week 2天4小时 |
 
-「加载后成功」先播放工作图标，再显示 68% 和 8%。「加载后失败」显示灰色仪表和 `--%`。点击其他样例会替换当前播放，播放结束后恢复最新真实状态。主动查看仅供预览，不闪烁、不读取真实额度，也不写入配置。
+「加载后成功」先播放工作图标，再显示 68% 和 8%。「加载后失败」显示灰色仪表和 `--%`。点击其他样例会替换当前播放，播放结束后恢复最新真实状态。预览面板中的按钮只播放模拟数据，选项不会写入配置。查看真实额度请使用主图标右键菜单。
+
+## 全屏与消息提醒
 
 **全屏自动隐藏**默认开启。前台应用在悬浮窗所在屏幕全屏时，图标和阴影一起隐藏。退出全屏或切到普通窗口后，悬浮窗自动恢复原来的位置和展开状态。隐藏期间继续计时和接收聊天提醒。普通最大化或其他屏幕全屏时保持显示。右键主图标取消勾选「全屏自动隐藏」即可关闭此功能。
 
@@ -227,14 +233,58 @@ Pinned/
 
 可在「任务计划程序库」中禁用任务来关闭登录自启。
 
+## 构建与运行
+
+在 Windows 11 上安装 .NET 10 SDK，然后在仓库根目录构建并启动 Release 版本。重新构建前，右键单击悬浮图标并选择「退出」。从旧版升级时，请先从原顶栏空白处右键退出，让 Windows 释放预留空间。 [下载 .NET 10](https://dotnet.microsoft.com/download/dotnet/10.0)
+
+```powershell
+$branch = git branch --show-current
+dotnet build WindowsTopBar.slnx -c Release --artifacts-path "artifacts/$branch"
+if ($LASTEXITCODE -ne 0) { throw "Release 构建失败" }
+& "artifacts/$branch/bin/WindowsTopBar/release/WindowsTopBar.exe"
+```
+
+各分支的 Release 分别存放在 `artifacts/<分支名>`。有现成的 Release 目录时，可用 .NET 10 Windows 桌面运行时直接双击其中的 `WindowsTopBar.exe`。复制到其他目录时请随 EXE 保留配套文件。
+
+## Release 打包
+
+在 Windows 上安装 Python 3.10+、Git 和 .NET 10 SDK。先提交需要发布的修改，再在该提交上创建带说明的版本标签。以下示例使用 v1.3.0，打包已有标签时跳过第一行。
+
+```powershell
+git tag -a v1.3.0 -m "WindowsTopBar 1.3.0"
+python scripts/package_release.py
+```
+
+脚本使用 Python 标准库，按自身位置定位仓库。自动读取当前提交上的 tag，检查工作区干净（包括未跟踪文件，忽略的构建产物除外），再通过进程管理尝试正常关闭 WindowsTopBar，5 秒内未退出则结束该应用进程。脚本不切换提交、不创建或推送标签、不修改用户配置、不自动启动发布程序。
+
+同时发布 Windows x64 完整版和精简版。完整版自带 .NET 10 运行时，精简版需要用户安装 .NET 10 Desktop Runtime (x64)。两种包都将卫星语言资源限制为 `zh-Hans`，默认语言资源仍保留。脚本临时使用官方 NuGet 源，首次发布可能需要联网下载运行时，不修改全局 NuGet 配置。
+
+`v1.3.0` 的输出目录结构见下方。ZIP 根目录直接包含可运行文件。
+
+```text
+artifacts/releases/v1.3.0/
+  full/
+  lite/
+  WindowsTopBar-v1.3.0-win-x64.zip
+  WindowsTopBar-v1.3.0-win-x64-lite.zip
+```
+
+当前提交没有标签时脚本会报错。多个标签指向当前提交时可执行 `python scripts/package_release.py --tag v1.3.0`。标签需能用作 Windows 目录名（字母、数字、点、下划线、连字符，且非保留名称）。每次用独立临时目录发布，全部发布和压缩成功后才替换该 tag 的既有输出，避免失败时压缩旧文件。替换最终目录期间若有文件占用或磁盘错误，需处理后重新运行。请勿从版本输出目录启动程序后同时重新打包。
+
+解压 ZIP 后由用户手动验证运行、界面和系统集成，再将两个 ZIP 上传到该 tag 对应的 GitHub Release。仅执行脚本不会发布到 GitHub。
+
+脚本的纯逻辑检查可运行 `python -m unittest discover -s tests -p test_package_release.py`，只使用临时文件和模拟发布，不启动或关闭应用、不调用桌面接口。
+
 ## 验证
 
-[Codex 状态接入与验证](docs/design/codex-status-checks.md)包含发布程序的无窗口离线检查、项目 Hook 配置和桌面端手动验证。早期独立探针仅用于数据源调查。
+[Codex 状态接入与验证](docs/design/codex-status-checks.md)包含用户级和项目级 Hook 配置、离线检查、可选的只读额度查询和桌面端手动验证。早期独立探针仅用于数据源调查。
 
 在仓库根目录构建 Release 后，可单独运行不操作桌面的逻辑检查：
 
 ```powershell
 $dll = (Resolve-Path "artifacts/$(git branch --show-current)/bin/WindowsTopBar/release/WindowsTopBar.dll").Path
+dotnet run --artifacts-path artifacts/verification/ClockTemplateChecks --file tests/ClockTemplateChecks.cs -- $dll
+dotnet run --artifacts-path artifacts/verification/CodexQuotaChecks --file tests/CodexQuotaChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/FloatingLayoutChecks --file tests/FloatingLayoutChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/FloatingPositionChecks --file tests/FloatingPositionChecks.cs -- $dll
 dotnet run --artifacts-path artifacts/verification/UsageReminderChecks --file tests/UsageReminderChecks.cs -- $dll
@@ -290,6 +340,12 @@ src/WindowsTopBar/
   WindowsTopBar.csproj                   WPF 应用项目
   App.xaml / App.xaml.cs                 应用入口和启动窗口配置
   MainWindow.xaml / MainWindow.xaml.cs   悬浮窗布局、鼠标交互与窗口生命周期
+  MainWindow.Codex.cs                    协调任务、自动提醒和右键额度查询
+  CodexHook.cs / CodexActivity.cs        本机事件转发与多会话状态
+  CodexQuotaMonitor.cs                   共享额度缓存、查询限频和提醒计时
+  CodexCli.cs / CodexRateLimitClient.cs  定位本机 CLI 并读取额度
+  NotchCodex.cs / NotchQuotaLookup.cs    任务提示和额度轮播
+  FloatingWindow.Clock.cs                顶部时钟、刘海布局与动画
   FloatingWindow.cs                      显示器定位、工作区边界、窗口样式和阴影层管理
   FloatingWindow.Fullscreen.cs           前台窗口尺寸监听和同屏全屏判断
   FloatingLayout.cs                      展开方向、宽度与固定按钮数量计算
@@ -311,6 +367,8 @@ src/WindowsTopBar/
   app.manifest                           DPI 感知与运行权限
 tests/                                   中央布局、计时、配置、消息提醒与窗口回归检查
 docs/design/central-hub.md               中央入口的设计与验证要点
+docs/design/notch-components.md          刘海组件布局与动画
+docs/design/codex-status-checks.md       Codex 接入、数据边界和验证步骤
 ARCHITECTURE.md                          模块职责、更新频率与生命周期
 AGENTS.md                                开发、验证和安全约定
 .gitignore                               构建产物及本机文件的忽略规则

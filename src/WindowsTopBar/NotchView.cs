@@ -88,11 +88,11 @@ internal sealed class NotchView
                 if (item.Content is not null) view.Measure(new Size(double.PositiveInfinity, 24));
                 if (previous is NotchCodexStatus || item.Content is NotchCodexStatus)
                     _codex.SetContent(view, item.Content as NotchCodexStatus);
-                if (item.Content is QuotaPreviewPage page)
+                if (item.Content is QuotaPage page)
                 {
                     var row = (FrameworkElement)view.ContentTemplate.FindName("QuotaPage", view);
                     // The slot already fades in on entry. Only animate the row between pages.
-                    var transition = previous is QuotaPreviewPage ? page.Transition() : null;
+                    var transition = previous is QuotaPage ? page.Transition() : null;
                     row.Opacity = transition == null || page.Leaving ? 1 : 0;
                     row.BeginAnimation(UIElement.OpacityProperty, transition);
                     if (transition != null && page.Slide() is { } slide)

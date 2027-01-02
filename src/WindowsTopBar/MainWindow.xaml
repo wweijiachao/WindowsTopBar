@@ -42,7 +42,7 @@
                         <TextBlock Text="{Binding}" FontFamily="Segoe UI Emoji" FontSize="14" Foreground="{StaticResource NotchWarning}" />
                     </DataTemplate>
                     <Geometry x:Key="QuotaMeter">M2.8,12.1 A6.6,6.6 0 1 1 13.2,12.1 M8,9 L4.5,7.8 M8,2.4 V3.6 M12.7,5.1 L11.9,5.9</Geometry>
-                    <DataTemplate x:Key="NotchQuotaPreviewTemplate">
+                    <DataTemplate x:Key="NotchQuotaLookupTemplate">
                         <StackPanel x:Name="QuotaPage" Orientation="Horizontal" VerticalAlignment="Center"
                                     TextElement.FontSize="12" TextElement.FontFamily="Segoe UI"
                                     TextElement.FontWeight="SemiBold" TextElement.Foreground="{StaticResource NotchSecondary}">
@@ -339,6 +339,7 @@
                             <MenuItem x:Name="AutoCollapseItem" Header="自动收起" IsCheckable="True"
                                       Click="AutoCollapse_Click" />
                             <Separator />
+                            <MenuItem x:Name="CodexQuotaItem" Header="查看 Codex 额度" Click="CodexQuota_Click" />
                             <MenuItem Header="打开配置文件目录" Click="OpenSettingsFolder_Click" />
                             <MenuItem Header="退出" Click="Exit_Click" />
                         </ContextMenu>

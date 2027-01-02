@@ -42,6 +42,8 @@ internal sealed record CodexRateLimits(CodexUsageWindow? FiveHour, CodexUsageWin
     }
 }
 
+internal enum QuotaLookup { Cached, Start, Join }
+
 // Request deadlines use elapsed time. Quota resets use the server's absolute UTC timestamps.
 internal sealed class CodexQuotaMonitor
 {
@@ -49,11 +51,14 @@ internal sealed class CodexQuotaMonitor
     private long _allowedAt;
     private long? _requestedAt;
     private bool _reading;
+    private bool _manual;
+    private long _cacheUntil;
     private CodexRateLimits? _limits;
+    public CodexRateLimits? Limits => _limits;
     private readonly Dictionary<string, (long Reset, bool Critical)> _shown = [];
     private bool _pending;
     private bool _fresh;
-    private (int Low, int Critical) _thresholds;
+    private (int Low, int Critical)? _thresholds;
     private long _hideAt;
     public NotchCodexStatus? Reminder { get; private set; }
 
@@ -66,17 +71,46 @@ internal sealed class CodexQuotaMonitor
     public bool TryBegin(long now)
     {
         if (_reading || _requestedAt == null || now < _requestedAt) return false;
-        _reading = true;
-        _requestedAt = null;
-        _allowedAt = now + MinimumInterval;
+        Begin(now);
         return true;
     }
 
-    public void Complete(CodexRateLimits? limits)
+    public QuotaLookup BeginLookup(long now, long utcMilliseconds)
+    {
+        // Viewing the quota replaces any current warning, without replaying it on exit.
+        Reminder = null;
+        _fresh = false;
+        _pending = false;
+        bool Valid(CodexUsageWindow? window) => window == null || window.ResetMilliseconds > utcMilliseconds;
+        if (!_reading && _limits != null && now < _cacheUntil &&
+            Valid(_limits.FiveHour) && Valid(_limits.Week))
+            return QuotaLookup.Cached;
+
+        _manual = true;
+        if (_reading) return QuotaLookup.Join;
+        Begin(now);
+        return QuotaLookup.Start;
+    }
+
+    private void Begin(long now)
+    {
+        _reading = true;
+        _requestedAt = null;
+        _allowedAt = now + MinimumInterval;
+    }
+
+    public void Complete(CodexRateLimits? limits, long now)
     {
         _reading = false;
         _limits = limits;
-        _fresh = true;
+        _cacheUntil = limits == null ? 0 : now + MinimumInterval;
+        if (_manual && limits != null)
+        {
+            _allowedAt = _cacheUntil;
+            if (_requestedAt != null) _requestedAt = Math.Max(_requestedAt.Value, _allowedAt);
+        }
+        _fresh = !_manual;
+        _manual = false;
     }
 
     public long? NextDeadline(long now, long utcMilliseconds)
@@ -112,7 +146,7 @@ internal sealed class CodexQuotaMonitor
         }
         var thresholds = (settings.LowCodexQuotaThreshold, settings.CriticalCodexQuotaThreshold);
         // A reset alone should never surface a different window while idle.
-        var canIntroduce = _fresh || thresholds != _thresholds;
+        var canIntroduce = _fresh || (_thresholds != null && thresholds != _thresholds);
         _thresholds = thresholds;
         _fresh = false;
         var status = Status(utcMilliseconds, settings);

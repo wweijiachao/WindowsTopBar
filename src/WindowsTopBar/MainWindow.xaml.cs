@@ -139,6 +139,7 @@ public partial class MainWindow : Window
         }
 
         _closing = true;
+        CancelQuotaLookup();
         _codexActivity.TurnEnded -= RequestCodexQuota;
         _codexTimer.Stop();
         _codexTimer.Tick -= CodexTimer_Tick;
@@ -1160,7 +1161,11 @@ public partial class MainWindow : Window
 
     private void ConfigureTopClock()
     {
-        if (!_settings.TopClockEnabled) _clockPreview?.Close();
+        if (!_settings.TopClockEnabled)
+        {
+            CancelQuotaLookup();
+            _clockPreview?.Close();
+        }
         UpdateBatteryTip();
         _floatingWindow?.SetClockAnimation(_settings.TopClockAnimationSpeed, _settings.TopClockAnimationBounce);
         DatePanel.Visibility = _settings.TopClockEnabled ? Visibility.Visible : Visibility.Collapsed;
@@ -1306,6 +1311,7 @@ public partial class MainWindow : Window
         AutoHideOnFullscreenItem.IsChecked = _settings.AutoHideOnFullscreen;
         _clockPreview?.UpdateSpeed(_settings.TopClockAnimationSpeed);
         ClockPreviewItem.IsEnabled = _settings.TopClockEnabled;
+        CodexQuotaItem.IsEnabled = _settings.TopClockEnabled;
         ClockSpeedMenu.Header = $"动画速度（{SpeedLabel(_settings.TopClockAnimationSpeed)}）";
         foreach (MenuItem item in ClockSpeedMenu.Items)
             item.IsChecked = ReadClockSpeed(item) == _settings.TopClockAnimationSpeed;

@@ -11,7 +11,7 @@ public partial class ClockPreviewWindow : Window
     private CancellationTokenSource? _playback;
     private double _speed;
     internal NotchCodexStatus? Codex { get; private set; }
-    internal QuotaPreviewPage? QuotaPage { get; private set; }
+    internal QuotaPage? CurrentQuotaPage { get; private set; }
     internal bool ShowBattery => WithBattery.IsChecked == true;
     internal event Action<NotchPreview>? PreviewChanged;
 
@@ -31,7 +31,7 @@ public partial class ClockPreviewWindow : Window
     private void SetState(NotchPreview state)
     {
         Codex = null;
-        QuotaPage = null;
+        CurrentQuotaPage = null;
         State.Text = state switch
         {
             NotchPreview.Left => "左侧提示",
@@ -74,7 +74,7 @@ public partial class ClockPreviewWindow : Window
 
     private void ShowCodex(CodexGlyph glyph, int remaining, CodexQuota? quota = null)
     {
-        QuotaPage = null;
+        CurrentQuotaPage = null;
         Codex = new NotchCodexStatus(glyph, remaining, CornerCount.IsChecked == true, _speed, Codex?.DisplayCount)
             { Quota = quota, ReminderStart = quota == null ? null : Environment.TickCount64 };
         State.Text = glyph switch
@@ -90,7 +90,7 @@ public partial class ClockPreviewWindow : Window
 
     private void CodexStyle_Click(object sender, RoutedEventArgs e)
     {
-        if (QuotaPage != null) PreviewChanged?.Invoke(NotchPreview.Quota);
+        if (CurrentQuotaPage != null) PreviewChanged?.Invoke(NotchPreview.Quota);
         else if (Codex != null) RefreshCodex();
         else SelectCodex(CodexGlyph.Working, 3);
     }
@@ -139,23 +139,15 @@ public partial class ClockPreviewWindow : Window
             await Task.Delay(Duration(true) + hold, token);
         }
 
-        QuotaPreviewPage[] pages = failed ? [QuotaPreviewPage.Failed] : QuotaPreviewPage.Sequence(hours, week, mode).ToArray();
+        QuotaPage[] pages = failed ? [QuotaPage.Failed] : QuotaPage.Sequence(hours, week, mode);
         Codex = null;
-        for (var i = 0; i < pages.Length; i++)
+        await QuotaPage.PlayAsync(pages, hold, _speed, motion, page =>
         {
-            var page = pages[i] with { Speed = _speed, Motion = motion };
-            QuotaPage = page;
+            CurrentQuotaPage = page;
             State.Text = failed ? "模拟查询失败" : page.Reset
                 ? $"{page.Window} · {page.Label}后重置" : $"{page.Window} · 剩余 {page.Label}";
             PreviewChanged?.Invoke(NotchPreview.Quota);
-            await Task.Delay(page.EnterMilliseconds + hold, token);
-            if (i + 1 < pages.Length && page.FadeMilliseconds > 0)
-            {
-                QuotaPage = page with { Leaving = true };
-                PreviewChanged?.Invoke(NotchPreview.Quota);
-                await Task.Delay(page.FadeMilliseconds, token);
-            }
-        }
+        }, token);
         SetState(NotchPreview.Real);
     });
 

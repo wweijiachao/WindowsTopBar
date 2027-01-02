@@ -42,7 +42,9 @@ New-Item -Path .codex/hooks.json -ItemType File -Value $json -ErrorAction Stop
 
 ### 额度提醒
 
-顶部时钟启用时，匹配的结束或中断事件触发一次额度检查。先等 500 毫秒合并相邻事件，两次查询开始时间至少间隔 5 分钟。限频期间如有新任务结束，最早在间隔届满时再查一次。没有新的结束事件就不再请求。启动、预览按钮、会话清理和额度重置均不主动查询。
+顶部时钟启用时，匹配的结束或中断事件触发一次额度检查。先等 500 毫秒合并相邻事件，两次自动查询开始时间至少间隔 5 分钟。限频期间如有新任务结束，最早在间隔届满时再查一次。启动、预览按钮、会话清理和额度重置均不主动查询。
+
+右键「查看 Codex 额度」优先复用正在进行的请求，其次使用成功返回不足 5 分钟且所有已知周期均未重置的缓存。无有效缓存时立即读取，合并尚未开始的自动查询。手动发起或加入的查询成功后从完成时重新计算自动限频，单纯命中缓存不延长有效期。读取失败清空缓存，手动查看可立即重试。
 
 顶栏通过 Windows 包管理 API 查找桌面端内置的 `codex.exe`，也可使用 PATH 中的 `codex.exe`。后台临时启动 `codex app-server --stdio`，通过[官方额度接口](https://learn.chatgpt.com/docs/app-server)读取默认账号的用量。只发送初始化和 `account/rateLimits/read` 请求，使用 `excludeResetCreditDetails=true`，不向该接口传入会话标识或内容。顶栏不读取凭据、不写入额度日志。查询超时、CLI 不可用或返回无效时清除本次提醒，保留正常工作提示。
 
@@ -58,7 +60,7 @@ dotnet run --artifacts-path artifacts/verification/CodexHookChecks --file tests/
 
 手动验证时启动 Release 并信任项目 Hook。在两个本地对话中分别提交请求，确认并行时显示 2。等待一个自然结束，观察对钩保留 2 后恢复单任务图标。手动中断另一个，确认停止提示后收起。再在工作期间切到模拟状态，关闭预览检查是否恢复最新真实状态。
 
-以下检查默认使用合成额度验证窗口选择、过期、失败和限频。显式在命令最后追加 `--live` 可通过本机 CLI 执行一次真实只读查询，会访问官方服务，仅报告是否找到有效周期。
+以下检查默认使用合成额度验证窗口选择、过期、失败、限频、手动查询复用和轮播内容。显式在命令最后追加 `--live` 可通过本机 CLI 执行一次真实只读查询，会访问官方服务，仅报告是否找到有效周期。
 
 ```powershell
 dotnet run --artifacts-path artifacts/verification/CodexQuotaChecks --file tests/CodexQuotaChecks.cs -- artifacts/main/bin/WindowsTopBar/release/WindowsTopBar.dll
