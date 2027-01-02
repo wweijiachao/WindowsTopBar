@@ -1,19 +1,25 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 
 namespace WindowsTopBar;
 
-internal enum NotchPreview { Real, Empty, Left, Normal, Charging, Low, Critical, Both, Codex }
+internal enum NotchPreview { Real, Empty, Left, Normal, Charging, Low, Critical, Both, Codex, Quota }
 
 public partial class ClockPreviewWindow : Window
 {
     private CancellationTokenSource? _playback;
     private double _speed;
     internal NotchCodexStatus? Codex { get; private set; }
+    internal QuotaPreviewPage? QuotaPage { get; private set; }
     internal bool ShowBattery => WithBattery.IsChecked == true;
     internal event Action<NotchPreview>? PreviewChanged;
 
-    public ClockPreviewWindow() => InitializeComponent();
+    public ClockPreviewWindow()
+    {
+        MaxHeight = SystemParameters.WorkArea.Height;
+        InitializeComponent();
+    }
 
     internal void UpdateSpeed(double speed)
     {
@@ -25,6 +31,7 @@ public partial class ClockPreviewWindow : Window
     private void SetState(NotchPreview state)
     {
         Codex = null;
+        QuotaPage = null;
         State.Text = state switch
         {
             NotchPreview.Left => "左侧提示",
@@ -67,6 +74,7 @@ public partial class ClockPreviewWindow : Window
 
     private void ShowCodex(CodexGlyph glyph, int remaining, CodexQuota? quota = null)
     {
+        QuotaPage = null;
         Codex = new NotchCodexStatus(glyph, remaining, CornerCount.IsChecked == true, _speed, Codex?.DisplayCount)
             { Quota = quota, ReminderStart = quota == null ? null : Environment.TickCount64 };
         State.Text = glyph switch
@@ -82,7 +90,8 @@ public partial class ClockPreviewWindow : Window
 
     private void CodexStyle_Click(object sender, RoutedEventArgs e)
     {
-        if (Codex != null) RefreshCodex();
+        if (QuotaPage != null) PreviewChanged?.Invoke(NotchPreview.Quota);
+        else if (Codex != null) RefreshCodex();
         else SelectCodex(CodexGlyph.Working, 3);
     }
 
@@ -109,6 +118,45 @@ public partial class ClockPreviewWindow : Window
     private async void FiveHour_Click(object sender, RoutedEventArgs e) => await PreviewQuotaAsync(18, null);
     private async void Week_Click(object sender, RoutedEventArgs e) => await PreviewQuotaAsync(null, 5);
     private async void BothQuotas_Click(object sender, RoutedEventArgs e) => await PreviewQuotaAsync(8, 16);
+
+    private async void Healthy_Click(object sender, RoutedEventArgs e) => await LookupAsync(68, 42);
+    private async void LowQuota_Click(object sender, RoutedEventArgs e) => await LookupAsync(68, 15);
+    private async void CriticalQuota_Click(object sender, RoutedEventArgs e) => await LookupAsync(68, 8);
+    private async void DoubleLow_Click(object sender, RoutedEventArgs e) => await LookupAsync(18, 5);
+    private async void Loading_Click(object sender, RoutedEventArgs e) => await LookupAsync(68, 8, loading: true);
+    private async void Unavailable_Click(object sender, RoutedEventArgs e) => await LookupAsync(0, 0, loading: true, failed: true);
+
+    private Task LookupAsync(int hours, int week, bool loading = false, bool failed = false) => PlayAsync(async token =>
+    {
+        var hold = int.Parse((string)((ComboBoxItem)PageDuration.SelectedItem).Tag);
+        var mode = Enum.Parse<ResetPreview>((string)((ComboBoxItem)ResetMode.SelectedItem).Tag);
+        if (loading)
+        {
+            ShowCodex(CodexGlyph.Working, 1);
+            State.Text = "模拟查询中…";
+            await Task.Delay(Duration(true) + hold, token);
+        }
+
+        QuotaPreviewPage[] pages = failed ? [QuotaPreviewPage.Failed] : QuotaPreviewPage.Sequence(hours, week, mode).ToArray();
+        Codex = null;
+        for (var i = 0; i < pages.Length; i++)
+        {
+            var page = pages[i] with { Speed = _speed };
+            QuotaPage = page;
+            State.Text = failed ? "模拟查询失败" : page.Reset
+                ? $"{page.Window} · {page.Label}后重置" : $"{page.Window} · 剩余 {page.Label}";
+            PreviewChanged?.Invoke(NotchPreview.Quota);
+            await Task.Delay(page.EnterMilliseconds + hold, token);
+            if (i + 1 < pages.Length && page.FadeMilliseconds > 0)
+            {
+                QuotaPage = page with { Leaving = true };
+                PreviewChanged?.Invoke(NotchPreview.Quota);
+                await Task.Delay(page.FadeMilliseconds, token);
+            }
+        }
+        SetState(NotchPreview.Real);
+    });
+
     private async void Done_Click(object sender, RoutedEventArgs e) => await ResultAsync(CodexGlyph.Done);
     private async void Finish_Click(object sender, RoutedEventArgs e) => await ResultAsync(CodexGlyph.Done, all: true);
     private async void Stop_Click(object sender, RoutedEventArgs e) => await ResultAsync(CodexGlyph.Stopped);

@@ -56,6 +56,7 @@ public partial class MainWindow
             _ => null
         };
         SetCodexContent(codex);
+        _floatingWindow.SetNotchContent("quotaPreview", state == NotchPreview.Quota ? _clockPreview?.QuotaPage : null);
         _floatingWindow.SetNotchContent("preview", state is NotchPreview.Left or NotchPreview.Both ? "⭐" : null);
         if (_previewingClock)
         {
@@ -64,7 +65,7 @@ public partial class MainWindow
                 NotchPreview.Normal => new NotchBatteryStatus(80, BatteryWarning.None),
                 NotchPreview.Charging => new NotchBatteryStatus(80, BatteryWarning.None) { Charging = true },
                 NotchPreview.Low or NotchPreview.Both => new NotchBatteryStatus(17, BatteryWarning.Low),
-                NotchPreview.Codex when _clockPreview?.ShowBattery == true => new NotchBatteryStatus(17, BatteryWarning.Low),
+                NotchPreview.Codex or NotchPreview.Quota when _clockPreview?.ShowBattery == true => new NotchBatteryStatus(17, BatteryWarning.Low),
                 NotchPreview.Critical => new NotchBatteryStatus(5, BatteryWarning.Critical),
                 _ => null
             };

@@ -83,11 +83,19 @@ internal sealed class NotchView
             }
             if (view.Content != item.Content)
             {
-                var wasCodex = view.Content is NotchCodexStatus;
+                var previous = view.Content;
                 view.Content = item.Content;
                 if (item.Content is not null) view.Measure(new Size(double.PositiveInfinity, 24));
-                if (wasCodex || item.Content is NotchCodexStatus)
+                if (previous is NotchCodexStatus || item.Content is NotchCodexStatus)
                     _codex.SetContent(view, item.Content as NotchCodexStatus);
+                if (item.Content is QuotaPreviewPage page)
+                {
+                    var row = (FrameworkElement)view.ContentTemplate.FindName("QuotaPage", view);
+                    // The slot already fades in on entry. Only animate the row between pages.
+                    var transition = previous is QuotaPreviewPage ? page.Transition() : null;
+                    row.Opacity = transition == null || page.Leaving ? 1 : 0;
+                    row.BeginAnimation(UIElement.OpacityProperty, transition);
+                }
             }
             view.Opacity = item.Opacity;
             // Keep wide labels inside the rounded edge when another component moves the time.

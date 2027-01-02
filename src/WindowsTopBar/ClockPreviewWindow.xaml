@@ -5,6 +5,7 @@
         ResizeMode="NoResize" SizeToContent="WidthAndHeight" Topmost="True"
         Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
         Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Width="404">
     <StackPanel Margin="20,16,20,18">
         <DockPanel Margin="0,0,0,14">
             <TextBlock x:Name="Speed" DockPanel.Dock="Right" Margin="24,0,0,0" VerticalAlignment="Center" />
@@ -49,6 +50,38 @@
                 <Button Content="双窗口低额度" Click="BothQuotas_Click"
                         ToolTip="5h 剩余 8%，week 剩余 16%，显示较低的 5h。" />
             </UniformGrid>
+            <TextBlock Text="主动查看 Codex 额度 · 模拟" Margin="4,12,4,2" />
+            <Grid Margin="4,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="76" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="重置时间" Margin="0,0,8,0" FontWeight="Normal" VerticalAlignment="Center" />
+                <ComboBox x:Name="ResetMode" Grid.Column="1" SelectedIndex="2" Height="26" VerticalContentAlignment="Center"
+                          AutomationProperties.Name="重置时间">
+                    <ComboBoxItem Content="不显示" Tag="Never" />
+                    <ComboBoxItem Content="每项后显示" Tag="Always" />
+                    <ComboBoxItem Content="仅低额度时显示" Tag="LowOnly" />
+                </ComboBox>
+                <TextBlock Grid.Column="2" Text="单项停留" Margin="12,0,8,0" FontWeight="Normal" VerticalAlignment="Center" />
+                <ComboBox x:Name="PageDuration" Grid.Column="3" SelectedIndex="1" Height="26" VerticalContentAlignment="Center"
+                          AutomationProperties.Name="单项停留时间">
+                    <ComboBoxItem Content="1 秒" Tag="1000" />
+                    <ComboBoxItem Content="1.5 秒" Tag="1500" />
+                    <ComboBoxItem Content="2 秒" Tag="2000" />
+                    <ComboBoxItem Content="3 秒" Tag="3000" />
+                </ComboBox>
+            </Grid>
+            <UniformGrid Columns="3">
+                <Button Content="正常 68% / 42%" Click="Healthy_Click" />
+                <Button Content="偏低 68% / 15%" Click="LowQuota_Click" />
+                <Button Content="严重 68% / 8%" Click="CriticalQuota_Click" />
+                <Button Content="双低 18% / 5%" Click="DoubleLow_Click" />
+                <Button Content="加载后成功" Click="Loading_Click" />
+                <Button Content="加载后失败" Click="Unavailable_Click" />
+            </UniformGrid>
             <TextBlock Text="电池配色" Margin="4,12,4,2" />
             <UniformGrid Columns="2">
                 <Button Content="普通 80%" Click="Normal_Click" />
@@ -73,4 +106,5 @@
             <Button Content="恢复真实状态" Width="112" Height="30" Click="Restore_Click" />
         </DockPanel>
     </StackPanel>
+    </ScrollViewer>
 </Window>

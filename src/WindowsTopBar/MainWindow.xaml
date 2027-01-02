@@ -41,6 +41,38 @@
                     <DataTemplate x:Key="NotchEmojiTemplate">
                         <TextBlock Text="{Binding}" FontFamily="Segoe UI Emoji" FontSize="14" Foreground="{StaticResource NotchWarning}" />
                     </DataTemplate>
+                    <Geometry x:Key="QuotaMeter">M2.8,12.1 A6.6,6.6 0 1 1 13.2,12.1 M8,9 L4.5,7.8 M8,2.4 V3.6 M12.7,5.1 L11.9,5.9</Geometry>
+                    <DataTemplate x:Key="NotchQuotaPreviewTemplate">
+                        <StackPanel x:Name="QuotaPage" Orientation="Horizontal" VerticalAlignment="Center"
+                                    TextElement.FontSize="12" TextElement.FontFamily="Segoe UI"
+                                    TextElement.FontWeight="SemiBold" TextElement.Foreground="{StaticResource NotchSecondary}">
+                            <TextBlock x:Name="Period" Text="{Binding Window}" FontSize="11" VerticalAlignment="Center" Margin="0,0,5,0" />
+                            <Path x:Name="Meter" Width="16" Height="16" Data="{StaticResource QuotaMeter}"
+                                  Stroke="{Binding Path=(TextElement.Foreground), ElementName=QuotaPage}"
+                                  StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                            <TextBlock x:Name="Value" Text="{Binding Label}" VerticalAlignment="Center" Margin="4,0,0,0"
+                                       Typography.NumeralAlignment="Tabular" MinWidth="24" />
+                        </StackPanel>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Tone}" Value="Normal">
+                                <Setter TargetName="QuotaPage" Property="TextElement.Foreground" Value="{StaticResource NotchSuccess}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Tone}" Value="Low">
+                                <Setter TargetName="QuotaPage" Property="TextElement.Foreground" Value="{StaticResource NotchWarning}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Tone}" Value="Critical">
+                                <Setter TargetName="QuotaPage" Property="TextElement.Foreground" Value="{StaticResource NotchCritical}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Window}" Value="">
+                                <Setter TargetName="Period" Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Reset}" Value="True">
+                                <Setter TargetName="Meter" Property="Data" Value="M13.5,6 A5.8,5.8 0 1 0 13.5,10 M13.5,2.5 V6 H10 M8,5 V8 L10,9.5" />
+                                <Setter TargetName="Value" Property="FontFamily" Value="Microsoft YaHei UI" />
+                                <Setter TargetName="Value" Property="FontSize" Value="11" />
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
                     <DataTemplate x:Key="NotchCodexWindowTemplate">
                         <TextBlock x:Name="QuotaWindow" Text="{Binding Window}"
                                    FontFamily="Segoe UI" FontSize="11" FontWeight="SemiBold"
@@ -71,7 +103,7 @@
                                           Stroke="{StaticResource NotchCritical}" />
                                 </Grid>
                                 <Path x:Name="Quota" Opacity="0"
-                                      Data="M2.8,12.1 A6.6,6.6 0 1 1 13.2,12.1 M8,9 L4.5,7.8 M8,2.4 V3.6 M12.7,5.1 L11.9,5.9"
+                                      Data="{StaticResource QuotaMeter}"
                                       Stroke="{StaticResource NotchWarning}" StrokeThickness="1.6"
                                       StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                             </Grid>

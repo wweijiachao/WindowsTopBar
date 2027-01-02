@@ -13,6 +13,7 @@ internal sealed partial class FloatingWindow
     private readonly NotchLayout _notch = new(new NotchBattery(),
         new NotchCodex(),
         new NotchCodexWindow(),
+        new NotchQuotaPreview(),
         new NotchComponent("preview", NotchSide.Left, 0, 28, "NotchEmojiTemplate") { PreviewOnly = true });
     private NotchView? _notchView;
     private string _clockText = "";

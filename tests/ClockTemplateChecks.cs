@@ -30,7 +30,7 @@ internal static class ClockTemplateChecks
             Enum.Parse(warningType, percent <= 10 ? "Critical" : "Low"))!;
         object Emoji(string id, int order) => Activator.CreateInstance(component, id,
             Enum.Parse(side, "Left"), order, 28d, "NotchEmojiTemplate")!;
-        var items = Array.CreateInstance(component, 5);
+        var items = Array.CreateInstance(component, 6);
         items.SetValue(Emoji("outer", 1), 0);
         items.SetValue(Activator.CreateInstance(Model("NotchBattery")), 1);
         var preview = Emoji("preview", 0);
@@ -38,6 +38,7 @@ internal static class ClockTemplateChecks
         items.SetValue(preview, 2);
         items.SetValue(Activator.CreateInstance(Model("NotchCodex")), 3);
         items.SetValue(Activator.CreateInstance(Model("NotchCodexWindow")), 4);
+        items.SetValue(Activator.CreateInstance(Model("NotchQuotaPreview")), 5);
         var layoutType = Model("NotchLayout");
         var layout = Activator.CreateInstance(layoutType, [items])!;
         var hostWidth = (int)layoutType.GetProperty("HostWidth")!.GetValue(layout)!;
@@ -538,6 +539,93 @@ internal static class ClockTemplateChecks
         Set("codex", null, 0);
         Check(88, 0, null, 0);
         if (Reservation() != normalReservation) throw new Exception("Codex preview changed daily clearance.");
+        var pageType = Model("QuotaPreviewPage");
+        object[] Pages(int hours, int week, string mode) =>
+            ((System.Collections.IEnumerable)pageType.GetMethod("Sequence")!
+                .Invoke(null, [hours, week, Enum.Parse(Model("ResetPreview"), mode)])!).Cast<object>().ToArray();
+        string Sequence(int hours, int week, string mode) => string.Join("/", Pages(hours, week, mode)
+            .Select(page => $"{pageType.GetProperty("Window")!.GetValue(page)} {pageType.GetProperty("Label")!.GetValue(page)}"));
+        if (Sequence(68, 8, "Never") != "5h 68%/week 8%" ||
+            Sequence(68, 8, "Always") != "5h 68%/5h 1小时25分/week 8%/week 2天4小时" ||
+            Sequence(68, 8, "LowOnly") != "5h 68%/week 8%/week 2天4小时" ||
+            Sequence(20, 21, "LowOnly") != "5h 20%/5h 1小时25分/week 21%" ||
+            Pages(68, 42, "LowOnly").Length != 2 || Pages(18, 5, "LowOnly").Length != 4)
+            throw new Exception("Unexpected quota preview order or reset policy.");
+        var samplePage = Pages(18, 5, "LowOnly")[0];
+        DoubleAnimation? Transition(object page) => (DoubleAnimation?)pageType.GetMethod("Transition")!.Invoke(page, null);
+        var enterPage = Transition(samplePage)!;
+        pageType.GetProperty("Leaving")!.SetValue(samplePage, true);
+        var leavePage = Transition(samplePage)!;
+        if (enterPage.BeginTime != TimeSpan.FromMilliseconds(190) || SampleAt(enterPage, 190) != 1 ||
+            SampleAt(leavePage, 0) != 1 || SampleAt(leavePage, 120) != 0)
+            throw new Exception("Quota page did not fade in and out.");
+        var pageSlot = slots[5];
+        T PagePart<T>(string name) where T : FrameworkElement => (T)pageSlot.ContentTemplate.FindName(name, pageSlot);
+        // Check a fresh entry and replay after the previous row held its last animated value.
+        foreach (var (strength, speed) in new[] { (0.25, 0.75), (0.25, 1d), (0d, 1d), (0.4, 1d) })
+        {
+            bounce = strength;
+            var lookup = Pages(68, 8, "LowOnly");
+            foreach (var page in lookup) pageType.GetProperty("Speed")!.SetValue(page, speed);
+            Set("quotaPreview", lookup[0], speed);
+            var previousOpacity = 0d;
+            for (var frame = 0; frame < 60; frame++)
+            {
+                Run(1);
+                var firstRow = PagePart<StackPanel>("QuotaPage");
+                if (firstRow.HasAnimatedProperties || firstRow.Opacity != 1 || pageSlot.Opacity < previousOpacity)
+                    throw new Exception($"First quota page flickered at bounce={bounce}, frame={frame}, " +
+                        $"rowAnimated={firstRow.HasAnimatedProperties}, row={firstRow.Opacity}, slot={previousOpacity} -> {pageSlot.Opacity}.");
+                previousOpacity = pageSlot.Opacity;
+            }
+            if (previousOpacity != 1) throw new Exception("First quota page never fully appeared.");
+            var outgoing = Pages(68, 8, "LowOnly")[0];
+            pageType.GetProperty("Speed")!.SetValue(outgoing, speed);
+            pageType.GetProperty("Leaving")!.SetValue(outgoing, true);
+            Set("quotaPreview", outgoing, speed);
+            Frame();
+            if (!PagePart<StackPanel>("QuotaPage").HasAnimatedProperties)
+                throw new Exception("The first quota page lost its fade-out.");
+            Set("quotaPreview", lookup[1], speed);
+            Run(60);
+            if (!PagePart<StackPanel>("QuotaPage").HasAnimatedProperties || PagePart<TextBlock>("Period").Text != "week")
+                throw new Exception("Subsequent quota pages lost their transition.");
+            Set("quotaPreview", null);
+            Run(40);
+        }
+        Set("battery", Battery(17), 0);
+        Set("codex", Status("Working", 1, false), 0);
+        Frame();
+        Set("codex", null);
+        var previousColor = "";
+        foreach (var page in Pages(68, 15, "Always").Concat(Pages(18, 10, "LowOnly"))
+                     .Append(pageType.GetProperty("Failed")!.GetValue(null)!))
+        {
+            pageType.GetProperty("Speed")!.SetValue(page, 0d);
+            Set("quotaPreview", page);
+            Run(45);
+            var row = PagePart<StackPanel>("QuotaPage");
+            var period = PagePart<TextBlock>("Period");
+            var meter = PagePart<System.Windows.Shapes.Path>("Meter");
+            var value = PagePart<TextBlock>("Value");
+            var color = value.Text switch
+            {
+                "68%" => "NotchSuccess", "10%" => "NotchCritical", "--%" => "NotchSecondary",
+                "1小时25分" or "2天4小时" => previousColor,
+                _ => "NotchWarning"
+            };
+            previousColor = color;
+            if (Transition(page) != null || row.Opacity != 1 || value.Foreground != surface.FindResource(color) ||
+                meter.Stroke != value.Foreground || period.Foreground != value.Foreground ||
+                (period.Visibility == Visibility.Visible) != (value.Text != "--%") ||
+                (meter.Data == surface.FindResource("QuotaMeter")) == (bool)pageType.GetProperty("Reset")!.GetValue(page)!)
+                throw new Exception($"Incorrect quota preview for {period.Text} {value.Text}.");
+        }
+        Set("quotaPreview", null);
+        Set("battery", null);
+        Run(40);
+        Check(88, 0, null, 0);
+        if (Reservation() != normalReservation) throw new Exception("Quota preview reserved space after exit.");
         Console.WriteLine("Clock template, content, side ordering, reversals and animation checks passed.");
     }
 }

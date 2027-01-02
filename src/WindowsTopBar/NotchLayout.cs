@@ -7,6 +7,7 @@ internal class NotchComponent(string id, NotchSide side, int order, double width
 {
     public string Id { get; } = id;
     public bool PreviewOnly { get; init; }
+    protected bool MonotonicFadeIn { get; init; }
     public bool ReserveOnDemand { get; init; }
     public NotchSide Side { get; } = side;
     public int Order { get; } = order;
@@ -70,7 +71,9 @@ internal class NotchComponent(string id, NotchSide side, int order, double width
         Width = _startWidth + (TargetWidth - _startWidth) * t * t * (3 - 2 * t);
         // During a resize the previous slot may still be too narrow for the incoming label.
         var revealed = Width < RevealWidth ? _current.Position * Width / RevealWidth : _current.Position;
-        Opacity = ClockSpring.Opacity(Visible, _initialOpacity, revealed, t);
+        var fade = ClockSpring.Opacity(Visible, _initialOpacity, revealed, t);
+        // A spring can recoil after the slot is fully visible. Keep the width guard for resizes.
+        Opacity = MonotonicFadeIn && Visible && _initialOpacity == 0 ? Math.Max(Opacity, fade) : fade;
     }
 
     internal void Finish()
